@@ -1,6 +1,10 @@
 # blog
 Interactive technical blog powered by Flutter and Dart.
 
+[要件定義・技術検証計画](docs/requirements.md)
+
+[アーキテクチャ候補](docs/architecture.md)
+
 ## Flutter SDK
 
 `mise.toml` で Flutter stable を固定しています。同梱の Dart も mise 経由で使用します。`mise.lock` の配布 URL と SHA-256 を使ってインストールします。
