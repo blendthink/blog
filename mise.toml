@@ -1,7 +1,11 @@
 min_version = "2026.12.6"
 
 [tools]
+flutter = "3.50.3"
 node = "24.24.0"
+
+[tool_alias]
+flutter = "http:flutter"
 
 [settings]
 experimental = true

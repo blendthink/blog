@@ -1,6 +1,17 @@
 # blog
 Interactive technical blog powered by Flutter and Dart.
 
+## Flutter SDK
+
+`mise.toml` で Flutter stable を固定しています。同梱の Dart も mise 経由で使用します。`mise.lock` の配布 URL と SHA-256 を使ってインストールします。
+
+```sh
+mise trust ./mise.toml
+MISE_LOCKED_SCOPES=project mise install --locked flutter
+mise exec -- flutter --version
+mise exec -- dart --version
+```
+
 ## Cloudflare CLI
 
 mise で Node.js を用意し、`npm ci` でロックファイルに記録された `cf` と依存パッケージをインストールします。`.npmrc` でインストール時のスクリプト実行を無効にしています。
