@@ -12,9 +12,15 @@ mise exec -- npm audit signatures
 mise exec -- ./node_modules/.bin/cf --version
 ```
 
-## Cloudflare の AI スキル
+## AI スキル
 
-[Cloudflare 公式の `cf-cli` スキル](https://github.com/cloudflare/skills/tree/47dfc2ce969bf62acf8bc231198ade4bb02712e0/skills/cf-cli) をこのリポジトリで使います。mise 2026.12.6 以降で `mise.toml` と `mise.lock` を確認し、次のコマンドで Codex が参照できるようにします。
+このリポジトリでは公式の AI スキルを `mise.toml` のコミット SHA と `mise.lock` のチェックサムで固定しています。
+
+- Flutter のレスポンシブレイアウトと Widget テスト。`flutter-build-responsive-layout`、`flutter-add-widget-test`。[Flutter 公式スキル](https://github.com/flutter/agent-plugins/tree/ff6d472ee66dbed566c4500edee460c94fde0a02/skills)
+- Dart の静的解析と API ドキュメント。`dart-run-static-analysis`、`dart-write-documentation`。[Dart 公式スキル](https://github.com/dart-lang/skills/tree/f8b0bb938461e87c0fd0bd440f9777b7febc6c76/skills)
+- Cloudflare CLI のコマンド確認。`cf-cli`。[Cloudflare 公式スキル](https://github.com/cloudflare/skills/tree/47dfc2ce969bf62acf8bc231198ade4bb02712e0/skills/cf-cli)
+
+mise 2026.12.6 以降で設定とロックファイルを確認し、次のコマンドで Codex が参照できるようにします。
 
 ```sh
 mise trust ./mise.toml
@@ -23,6 +29,6 @@ mise skills sync --dir .agents/skills
 mise skills ls
 ```
 
-`MISE_LOCKED_SCOPES=project` はロックの適用をプロジェクト設定に限定します。スキルを更新する際は、配布元の差分を確認してから `mise skills add github:cloudflare/skills skills/cf-cli --ref <commit-sha>` で更新し、`mise.toml` と `mise.lock` をコミットします。`.agents/skills` に作られるリンクは各作業環境で生成します。
+`MISE_LOCKED_SCOPES=project` はロックの適用をプロジェクト設定に限定します。スキルを更新する際は、配布元の差分を確認してから `mise skills add` に配布元、スキルのパス、`--ref` で完全なコミット SHA を指定します。`mise.toml` と `mise.lock` をコミットし、`.agents/skills` のリンクは各環境で `mise skills sync` を使って生成します。
 
-固定したスキルにはベータ時点の記述が残っています。コマンドの仕様は [Cloudflare CLI の公式ドキュメント](https://developers.cloudflare.com/cf/) と手元の `--help` で確認し、このリポジトリでは上記の `mise exec` 経由で `cf` を実行します。
+固定した `cf-cli` にはベータ時点の記述が残っています。コマンドの仕様は [Cloudflare CLI の公式ドキュメント](https://developers.cloudflare.com/cf/) と手元の `--help` で確認し、このリポジトリでは上記の `mise exec` 経由で `cf` を実行します。

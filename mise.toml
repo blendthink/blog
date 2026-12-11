@@ -9,3 +9,19 @@ experimental = true
 [skills.cf-cli]
 source = "github:cloudflare/skills"
 ref = "47dfc2ce969bf62acf8bc231198ade4bb02712e0"
+
+[skills.flutter-build-responsive-layout]
+source = "github:flutter/agent-plugins"
+ref = "ff6d472ee66dbed566c4500edee460c94fde0a02"
+
+[skills.flutter-add-widget-test]
+source = "github:flutter/agent-plugins"
+ref = "ff6d472ee66dbed566c4500edee460c94fde0a02"
+
+[skills.dart-run-static-analysis]
+source = "github:dart-lang/skills"
+ref = "f8b0bb938461e87c0fd0bd440f9777b7febc6c76"
+
+[skills.dart-write-documentation]
+source = "github:dart-lang/skills"
+ref = "f8b0bb938461e87c0fd0bd440f9777b7febc6c76"

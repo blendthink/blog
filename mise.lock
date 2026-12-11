@@ -9,6 +9,34 @@ ref = "47dfc2ce969bf62acf8bc231198ade4bb02712e0"
 commit = "47dfc2ce969bf62acf8bc231198ade4bb02712e0"
 checksum = "blake3:e091883b86a7d66610f158836ab141f69b596e3e1b8890fc674ae5b9e7c1b724"
 
+[[skills.dart-run-static-analysis]]
+source = "github:dart-lang/skills"
+path = "skills/dart-run-static-analysis"
+ref = "f8b0bb938461e87c0fd0bd440f9777b7febc6c76"
+commit = "f8b0bb938461e87c0fd0bd440f9777b7febc6c76"
+checksum = "blake3:becbc92cc698dd2ce88b7fc259cd0ae147bac00afd0eab7b30af64de327c351b"
+
+[[skills.dart-write-documentation]]
+source = "github:dart-lang/skills"
+path = "skills/dart-write-documentation"
+ref = "f8b0bb938461e87c0fd0bd440f9777b7febc6c76"
+commit = "f8b0bb938461e87c0fd0bd440f9777b7febc6c76"
+checksum = "blake3:30e0ef1b08c00dd0c97d646d112ce624347a538127feacda18c8104be9007cf4"
+
+[[skills.flutter-add-widget-test]]
+source = "github:flutter/agent-plugins"
+path = "skills/flutter-add-widget-test"
+ref = "ff6d472ee66dbed566c4500edee460c94fde0a02"
+commit = "ff6d472ee66dbed566c4500edee460c94fde0a02"
+checksum = "blake3:69cdb46b2a826706c00cfe8c98d592be0a16147de57280a8d9361d46a58253d8"
+
+[[skills.flutter-build-responsive-layout]]
+source = "github:flutter/agent-plugins"
+path = "skills/flutter-build-responsive-layout"
+ref = "ff6d472ee66dbed566c4500edee460c94fde0a02"
+commit = "ff6d472ee66dbed566c4500edee460c94fde0a02"
+checksum = "blake3:0636b821f615274dd1c92591acf1317f48bd228e46bb131961cdea0565a10142"
+
 [[tools.node]]
 version = "24.24.0"
 backend = "core:node"
