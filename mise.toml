@@ -1,2 +1,11 @@
+min_version = "2026.12.6"
+
 [tools]
 node = "24.24.0"
+
+[settings]
+experimental = true
+
+[skills.cf-cli]
+source = "github:cloudflare/skills"
+ref = "47dfc2ce969bf62acf8bc231198ade4bb02712e0"
