@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flutter の描画を試す</title>
+  <style>
+    body { margin: 24px; font-family: system-ui, sans-serif; }
+    iframe { display: block; width: 100%; max-width: 560px; height: 144px; border: 1px solid; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Flutter の描画を試す</h1>
+    <p>ボタンを押すとデモが起動します。操作するたびに Flutter の Widget が更新されます。</p>
+    <button type="button" id="start">デモを起動</button>
+    <p id="status" role="status"></p>
+  </main>
+  <script>
+    requestAnimationFrame(() => requestAnimationFrame(() => performance.mark('article-visible')));
+    const start = document.querySelector('#start');
+    const status = document.querySelector('#status');
+
+    start.addEventListener('click', () => {
+      start.disabled = true;
+      status.textContent = 'デモを読み込んでいます。';
+      performance.mark('demo-requested');
+      const frame = document.createElement('iframe');
+      frame.title = 'Flutter の更新回数デモ';
+      frame.src = '../flutter/?demo=1';
+
+      const listener = new AbortController();
+      const timeout = setTimeout(() => {
+        listener.abort();
+        frame.remove();
+        status.textContent = 'デモを読み込めませんでした。';
+        start.textContent = '再試行';
+        start.disabled = false;
+      }, 20000);
+
+      window.addEventListener('message', (event) => {
+        if (event.origin !== location.origin || event.source !== frame.contentWindow || event.data !== 'demo-ready') return;
+        listener.abort();
+        clearTimeout(timeout);
+        performance.mark('demo-ready');
+        start.hidden = true;
+        status.textContent = 'デモを操作できます。';
+      }, { signal: listener.signal });
+      status.after(frame);
+    });
+  </script>
+</body>
+</html>

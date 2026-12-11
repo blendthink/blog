@@ -3,7 +3,7 @@ Interactive technical blog powered by Flutter and Dart.
 
 [要件定義・技術検証計画](docs/requirements.md)
 
-[アーキテクチャ候補](docs/architecture.md)
+[アーキテクチャ候補](docs/architecture.md) · [初期ロードの比較検証](experiments/initial_load/README.md)
 
 ## Flutter SDK
 
