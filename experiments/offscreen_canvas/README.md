@@ -102,3 +102,29 @@ Apple M2、macOS 27.2.1、Flutter 3.50.3、JS リリース版（CanvasKit、`--n
 全条件でフレーム間隔の p95 は 16.7〜16.8 ms。CanvasKit の Wasm 線形メモリ容量は全 132 試行で準備後・操作後ともに 32 MiB だった。
 
 6,144 タイルでは `toImage` の画像生成が 49.9〜62.3 ms、独立凍結が 66.0〜77.4 ms だった。同じピクセル比で比べると、`toImage` は約 15〜16 ms 短かった。96〜1,536 タイルでは独立凍結の画像生成の方が短かった。6,144 タイルの切り替え後のメインスレッド処理と JS ヒープは両方式で近く、GPU プロセスの空ページとの差の中央値は同じピクセル比で `toImage` の方が 4.5〜6.1 MiB 大きかった。
+
+## Raster Cache と描画の再利用
+
+Flutter 3.50.3 の JS / CanvasKit ビルド（エンジン `95122026668d749d712dbdb069255e7385e5029f`）で確認した。Flutter の Raster Cache はレイヤーや描画リストをラスタライズした結果を保持する仕組み。CanvasKit 版にあった `raster_cache.dart` は Web 描画フロントエンドの統合で削除されている。検証した版の Web エンジンでは、`LayerTree.preroll` が境界を処理し、`PaintVisitor.visitPicture` がピクチャーを描画する。この経路には Raster Cache の登録・検索・ヒット時の画像描画がない。 [Flutter 3.38 のリリースノート](https://docs.flutter.dev/release/release-notes/release-notes-3.38.0) · [Web の LayerTree](https://flutter.googlesource.com/mirrors/flutter/+/refs/heads/flutter-3.42-candidate.0/engine/src/flutter/lib/web_ui/lib/src/engine/layer/layer_tree.dart)
+
+同じリリースビルドとパン・ズームで全 44 条件を各 1 回確認した。Chrome DevTools Protocol から CanvasKit の `Canvas` に観測用のラッパーを入れ、四角形の記録、同一 `SkPicture` の再描画、画像の描画とその寸法を数えた。フレーム時間と GPU メモリの比較には、観測用ラッパーを入れずに実行した上の 3 試行の結果を使った。
+
+```sh
+node benchmark.mjs "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" http://127.0.0.1:8000/ --trace-draws
+```
+
+全タイル数で、Widget は操作中もタイルの四角形を記録した。RepaintBoundary はタイルの記録を繰り返さず、同一の `SkPicture` を再描画した。SnapshotWidget、toImage、独立凍結では、生成した画像と一致する寸法のビットマップが描画された。各方式の 1×・2×・3× で、それぞれ 576 × 384、1,152 × 768、1,728 × 1,152 px を確認した。今回の全方式で Flutter の Raster Cache の比較対象となるヒットはなかった。
+
+### 6,144 タイル、画像は 1×
+
+操作の描画トレースはウォームアップも含む約 3 秒。下表のフレーム時間と GPU は前節と同じ値で、描画トレースとは別の試行。
+
+| 方式 | 観測した操作中の描画 | フレーム間隔 p95 (ms) | メインスレッド (ms/フレーム) | GPU 空ページとの差 (MiB) |
+| --- | --- | ---: | ---: | ---: |
+| Widget | 四角形の記録 1,118,754 回 | 16.7 | 13.49 | 29.1 [29.1–31.4] |
+| RepaintBoundary | 四角形 362 回、同一ピクチャーの再描画 182 回 | 16.8 | 5.27 | 26.9 [25.5–30.5] |
+| SnapshotWidget | 576 × 384 px の画像を描画 181 回 | 16.8 | 2.10 | 30.7 [30.7–36.3] |
+| toImage | 576 × 384 px の画像を描画 181 回 | 16.8 | 1.93 | 36.7 [31.1–38.3] |
+| 独立凍結 | 576 × 384 px の画像を描画 181 回 | 16.7 | 2.00 | 32.2 [30.8–32.3] |
+
+RepaintBoundary のメインスレッド処理時間は Widget より約 61% 小さく、GPU 増加量の観測範囲は重なった。画像を描く 3 方式では 3× の GPU 増加量の中央値が 91.4〜97.5 MiB だった。このビルドでは Flutter の Raster Cache のオン／オフ差を測ることはできない。上の値は各描画方式の実測値で、Skia 内部のリソースキャッシュや Chrome の合成も GPU プロセスの計測範囲に含まれる。

@@ -8,8 +8,9 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 const [chromePath, baseUrl, option] = process.argv.slice(2);
 const measureMemory = option === '--memory';
-if (!chromePath || !baseUrl || (option !== undefined && !measureMemory)) {
-  throw new Error('Usage: node benchmark.mjs <Chrome executable> <local HTTP URL> [--memory]');
+const traceDraws = option === '--trace-draws';
+if (!chromePath || !baseUrl || (option !== undefined && !measureMemory && !traceDraws)) {
+  throw new Error('Usage: node benchmark.mjs <Chrome executable> <local HTTP URL> [--memory | --trace-draws]');
 }
 const origin = new URL(baseUrl).origin;
 async function withChrome(run) {
@@ -145,6 +146,55 @@ async function withChrome(run) {
   }
 }
 
+// Inject only for diagnostics. Counting commands would affect benchmark timings.
+function installDrawTrace() {
+  let stats;
+  let pictures;
+  globalThis.readCanvasDraws = () => {
+    const result = stats;
+    stats = {rects: 0, pictures: 0, repeatedPictures: 0, imagesBySize: {}};
+    pictures = new WeakSet();
+    return result;
+  };
+  globalThis.readCanvasDraws();
+
+  const methods = {
+    drawRect() { stats.rects++; },
+    drawPicture(picture) {
+      stats.pictures++;
+      if (pictures.has(picture)) stats.repeatedPictures++;
+      pictures.add(picture);
+    },
+  };
+  function countImage(image) {
+    const size = `${image.width()}x${image.height()}`;
+    stats.imagesBySize[size] = (stats.imagesBySize[size] ?? 0) + 1;
+  }
+  for (const name of ['drawImageOptions', 'drawImageCubic', 'drawImageRectOptions', 'drawImageRectCubic']) {
+    methods[name] = countImage;
+  }
+
+  // Flutter's loader assigns the initialized CanvasKit module before drawing.
+  let canvasKit;
+  Object.defineProperty(globalThis, 'flutterCanvasKit', {
+    configurable: true,
+    get: () => canvasKit,
+    set(module) {
+      canvasKit = module;
+      const canvas = module.Canvas.prototype;
+      for (const [name, count] of Object.entries(methods)) {
+        const draw = canvas[name];
+        if (typeof draw !== 'function') throw new Error(`CanvasKit does not expose ${name}`);
+        canvas[name] = function (first, ...rest) {
+          const result = draw.call(this, first, ...rest);
+          count(first);
+          return result;
+        };
+      }
+    },
+  });
+}
+
 const collector = `new Promise((resolve, reject) => {
   const mark = name => performance.getEntriesByName(name, 'mark').at(-1)?.startTime;
   const timestamps = [];
@@ -189,6 +239,9 @@ async function measure({call, evaluate, waitFor, gpuMemory, setSession}, conditi
     await call('Emulation.setDeviceMetricsOverride', {
       width: 1000, height: 720, deviceScaleFactor: 1, mobile: false,
     });
+    if (traceDraws) {
+      await call('Page.addScriptToEvaluateOnNewDocument', {source: `(${installDrawTrace})()`});
+    }
     let gpuBefore;
     if (measureMemory) {
       await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))', true);
@@ -200,6 +253,7 @@ async function measure({call, evaluate, waitFor, gpuMemory, setSession}, conditi
     await call('Page.navigate', {url});
     await waitFor(`location.href === ${JSON.stringify(url)} && performance.getEntriesByName('benchmark-ready').length === 1`);
     await delay(150);
+    const setupDraws = traceDraws ? await evaluate('readCanvasDraws()') : null;
     const readWasmCapacity = () =>
       evaluate('globalThis.flutterCanvasKit?.HEAPU8?.buffer.byteLength ?? null');
     const wasmReadyBytes = measureMemory ? await readWasmCapacity() : null;
@@ -210,6 +264,12 @@ async function measure({call, evaluate, waitFor, gpuMemory, setSession}, conditi
     if (result.exceptionDetails) throw Error(JSON.stringify(result.exceptionDetails));
     const {frameIntervals, animationFrames} = result.result.value;
     assert.ok(frameIntervals.length >= 20 && frameIntervals.every(value => value > 0));
+    if (traceDraws) {
+      const animationDraws = await evaluate('readCanvasDraws()');
+      assert.ok(setupDraws.pictures > 0 && animationDraws.pictures > 0, 'CanvasKit draw tracing is inactive');
+      console.log(JSON.stringify({tiles, mode, ratio, animationFrames, setupDraws, animationDraws}));
+      return;
+    }
     const after = await metrics(call);
     const capture = mode === 'frozen' || mode === 'boundary-image'
       ? await evaluate("performance.getEntriesByName('capture-complete')[0].startTime - performance.getEntriesByName('capture-requested')[0].startTime")
@@ -253,7 +313,8 @@ function* conditions() {
     {mode: 'snapshot', ratio: 3},
     {mode: 'boundary-image', ratio: 3},
   ];
-  for (let trial = 0; trial < 3; trial++) {
+  const trials = traceDraws ? 1 : 3;
+  for (let trial = 0; trial < trials; trial++) {
     for (const tiles of (trial % 2 ? [...counts].reverse() : counts)) {
       const offset = trial * 3 % cases.length;
       const orderedCases = cases.slice(offset).concat(cases.slice(0, offset));
@@ -274,7 +335,7 @@ async function printBrowser(call) {
   console.log(JSON.stringify({browser: version.product, renderer}));
 }
 
-if (measureMemory) {
+if (measureMemory || traceDraws) {
   for (const [index, condition] of [...conditions()].entries()) {
     await withChrome(async chrome => {
       if (index === 0) await printBrowser(chrome.call);
