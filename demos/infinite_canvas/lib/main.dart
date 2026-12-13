@@ -1,6 +1,9 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:freeze_frame/freeze_frame.dart';
+import 'dart:async';
 
+import 'package:freeze_frame/freeze_frame.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'replay.dart';
 import 'viewport.dart';
 
 void main() => runApp(const InfiniteCanvasApp());
@@ -18,6 +21,7 @@ const _colors = [
   Color(0xfffbe0da),
 ];
 const _colorLabels = ['ミント', '黄', '紫', '青', 'ピンク'];
+const _topics = ['配色', '導線', '文言', 'レイアウト', '調査'];
 
 typedef _Tile = ({String title, int color});
 
@@ -45,13 +49,17 @@ class _CanvasDemo extends StatefulWidget {
 }
 
 class _CanvasDemoState extends State<_CanvasDemo> {
-  final _camera = ValueNotifier<CanvasCamera>(homeCamera);
+  final _camera = ValueNotifier<CanvasCamera>((center: Offset.zero, zoom: .62));
   final _text = TextEditingController(text: '描画の比較');
   final _editorFocus = FocusNode();
   final _edits = <TileId, _Tile>{};
   final _snapshots = <TileId, FreezeController>{};
+  final _viewport = GlobalKey(debugLabel: 'canvas');
   TileId _selected = _homeTile;
-  TileId? _failed;
+  bool _useImages = false;
+  String? _working;
+  String? _error;
+  ({ReplayResult widgets, ReplayResult images, Duration capture})? _result;
 
   _Tile _tile(TileId id) =>
       _edits[id] ??
@@ -60,25 +68,28 @@ class _CanvasDemoState extends State<_CanvasDemo> {
           (x: 0, y: 0) => '描画の比較',
           (x: -1, y: 0) => '下書き',
           (x: 1, y: 0) => '配色メモ',
-          _ => 'タイル ${id.x}, ${id.y}',
+          _ => '${_topics[(id.x - id.y) % _topics.length]}のメモ',
         },
         color: (id.x * 3 + id.y * 2) % _colors.length,
       );
 
-  FreezePhase get _phase => _snapshots[_selected]?.phase ?? FreezePhase.live;
-
   void _select(TileId id) {
-    if (_selected == id) return;
+    if (_selected == id || _working != null) return;
+    final previous = _selected;
     _editorFocus.unfocus();
     setState(() {
       _selected = id;
       _text.text = _tile(id).title;
     });
+    if (_useImages && _snapshots[previous]?.phase != FreezePhase.frozen) {
+      unawaited(_refreeze(previous));
+    }
   }
 
   void _edit({String? title, int? color}) {
-    if (_phase != FreezePhase.live) return;
+    if (_working != null) return;
     final tile = _tile(_selected);
+    _snapshots[_selected]?.thaw();
     setState(
       () => _edits[_selected] = (
         title: title ?? tile.title,
@@ -87,42 +98,149 @@ class _CanvasDemoState extends State<_CanvasDemo> {
     );
   }
 
-  Future<void> _freezeSelected() async {
-    if (_phase != FreezePhase.live) return;
-    final id = _selected;
+  Future<bool> _capture(TileId id, TextDirection direction) {
     final tile = _tile(id);
     final controller = _snapshots.putIfAbsent(id, FreezeController.new);
-    final direction = Directionality.of(context);
-    final ratio = MediaQuery.devicePixelRatioOf(context);
-    _editorFocus.unfocus();
-    final pending = controller.freeze(
+    return controller.freeze(
       () => captureOffscreen(
         Directionality(
           textDirection: direction,
           child: _TileFace(id: id, tile: tile),
         ),
         size: tileSize,
-        pixelRatio: ratio,
+        pixelRatio: 1,
       ),
     );
-    setState(() {
-      if (_failed == id) _failed = null;
-    });
+  }
+
+  Future<void> _refreeze(TileId id) async {
     try {
-      await pending;
+      await _capture(id, Directionality.of(context));
       if (mounted) setState(() {});
     } catch (_) {
-      if (mounted) setState(() => _failed = id);
+      if (mounted) setState(() => _error = '付箋の画像を更新できませんでした。Widget で表示します。');
     }
   }
 
-  Future<void> _thawAndEdit() async {
-    final id = _selected;
-    setState(() => _snapshots[id]?.thaw());
-    await WidgetsBinding.instance.endOfFrame;
-    if (mounted && _selected == id && _phase == FreezePhase.live) {
-      _editorFocus.requestFocus();
+  Future<Duration> _prepareImages({bool fresh = false}) async {
+    if (fresh) {
+      for (final controller in _snapshots.values) {
+        controller.thaw();
+      }
     }
+    final direction = Directionality.of(context);
+    final pending = boardTiles
+        .where(
+          (id) =>
+              id != _selected && _snapshots[id]?.phase != FreezePhase.frozen,
+        )
+        .toList();
+    final clock = Stopwatch()..start();
+    for (var index = 0; index < pending.length; index++) {
+      if (!mounted) return clock.elapsed;
+      if (index % 12 == 0) {
+        setState(() => _working = '画像を準備中 ${index + 1} / ${pending.length}');
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return clock.elapsed;
+      }
+      if (!await _capture(pending[index], direction)) {
+        throw StateError('Image preparation was interrupted.');
+      }
+    }
+    return clock.elapsed;
+  }
+
+  Future<void> _toggleMode() async {
+    if (_working != null) return;
+    if (_useImages) {
+      setState(() => _useImages = false);
+      return;
+    }
+    setState(() {
+      _working = '画像を準備中';
+      _error = null;
+    });
+    try {
+      await _prepareImages();
+      if (mounted) setState(() => _useImages = true);
+    } catch (_) {
+      if (mounted) setState(() => _error = '画像を準備できませんでした。もう一度試せます。');
+    } finally {
+      if (mounted) setState(() => _working = null);
+    }
+  }
+
+  Future<void> _compare() async {
+    if (_working != null) return;
+    final before = _camera.value;
+    _editorFocus.unfocus();
+    setState(() {
+      _useImages = false;
+      _working = '再生中 · すべて Widget';
+      _error = null;
+      _result = null;
+    });
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      final viewport = _viewport.currentContext?.size;
+      if (viewport == null || viewport.isEmpty) return;
+      void move(CanvasCamera camera) {
+        if (!mounted || _viewport.currentContext?.size != viewport) {
+          throw StateError('The replay viewport changed.');
+        }
+        final lifecycle = WidgetsBinding.instance.lifecycleState;
+        if (lifecycle == AppLifecycleState.hidden ||
+            lifecycle == AppLifecycleState.paused) {
+          throw StateError('The replay is not visible.');
+        }
+        _camera.value = camera;
+      }
+
+      final widgets = await replayCanvas(
+        viewport,
+        move,
+        recordingLabel: 'widget',
+      );
+      if (!mounted) return;
+      final capture = await _prepareImages(fresh: true);
+      if (!mounted) return;
+      setState(() {
+        _useImages = true;
+        _working = '再生中 · 選んだ一枚以外は画像';
+      });
+      await WidgetsBinding.instance.endOfFrame;
+      final images = await replayCanvas(
+        viewport,
+        move,
+        recordingLabel: 'image',
+      );
+      if (mounted) {
+        setState(
+          () => _result = (widgets: widgets, images: images, capture: capture),
+        );
+      }
+    } catch (_) {
+      if (mounted) setState(() => _error = '比較を完了できませんでした。表示サイズを保ったまま再試行できます。');
+    } finally {
+      if (mounted) {
+        _camera.value = before;
+        setState(() => _working = null);
+      }
+    }
+  }
+
+  String _describeTiles(List<TileId> visible) {
+    final images = _useImages
+        ? visible
+              .where(
+                (id) =>
+                    id != _selected &&
+                    _snapshots[id]?.phase == FreezePhase.frozen,
+              )
+              .length
+        : 0;
+    return '画面内 ${visible.length} 枚 · Widget ${visible.length - images} ・ 画像 $images';
   }
 
   @override
@@ -139,8 +257,8 @@ class _CanvasDemoState extends State<_CanvasDemo> {
   Widget _buildTile(TileId id) {
     final tile = _tile(id);
     final face = _TileFace(id: id, tile: tile);
-    final snapshot = _snapshots[id];
     final selected = id == _selected;
+    final snapshot = _useImages && !selected ? _snapshots[id] : null;
     return Semantics(
       button: true,
       selected: selected,
@@ -168,12 +286,6 @@ class _CanvasDemoState extends State<_CanvasDemo> {
                     ),
                   ),
                 ),
-              if (snapshot?.phase == FreezePhase.frozen)
-                const Positioned(
-                  top: 10,
-                  right: 10,
-                  child: Icon(Icons.lock_outline, color: _accent, size: 17),
-                ),
             ],
           ),
         ),
@@ -181,90 +293,133 @@ class _CanvasDemoState extends State<_CanvasDemo> {
     );
   }
 
-  Widget _inspector() {
-    final phase = _phase;
-    final size = _snapshots[_selected]?.pixelSize;
-    final disabled = phase != FreezePhase.live;
-    final tile = _tile(_selected);
-    final detail = switch (phase) {
-      FreezePhase.live => _failed == _selected ? '画像を生成できませんでした' : '編集中',
-      FreezePhase.capturing => '画像を生成中',
-      FreezePhase.frozen =>
-        '凍結中 · ${size!.width.toInt()} × ${size.height.toInt()} px',
-    };
-    return Material(
-      color: _paper,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'タイル ${_selected.x}, ${_selected.y}',
-              style: const TextStyle(
-                color: _ink,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
+  Widget _inspector() => Material(
+    color: _paper,
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '選択中の付箋  ${_selected.x}, ${_selected.y} · Widget',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            key: const Key('tile-title'),
+            controller: _text,
+            focusNode: _editorFocus,
+            enabled: _working == null,
+            maxLength: 32,
+            decoration: const InputDecoration(
+              labelText: 'タイトル',
+              border: OutlineInputBorder(),
+              counterText: '',
+              isDense: true,
             ),
-            const SizedBox(height: 3),
-            Text(detail, style: const TextStyle(color: _accent)),
-            const SizedBox(height: 16),
-            TextField(
-              key: const Key('tile-title'),
-              controller: _text,
-              focusNode: _editorFocus,
-              enabled: !disabled,
-              maxLength: 32,
-              decoration: const InputDecoration(
-                labelText: 'タイトル',
-                border: OutlineInputBorder(),
-                counterText: '',
-              ),
-              onChanged: (text) => _edit(title: text),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 4,
-              children: [
-                for (var i = 0; i < _colors.length; i++)
-                  IconButton(
-                    tooltip: _colorLabels[i],
-                    onPressed: disabled ? null : () => _edit(color: i),
-                    icon: Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        color: _colors[i],
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: tile.color == i
-                              ? _accent
-                              : const Color(0xffccd5ce),
-                          width: 2,
-                        ),
+            onChanged: (text) => _edit(title: text),
+          ),
+          Wrap(
+            children: [
+              for (var i = 0; i < _colors.length; i++)
+                IconButton(
+                  tooltip: _colorLabels[i],
+                  onPressed: _working == null ? () => _edit(color: i) : null,
+                  icon: Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      color: _colors[i],
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: _tile(_selected).color == i
+                            ? _accent
+                            : const Color(0xffccd5ce),
+                        width: 2,
                       ),
                     ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            FilledButton.icon(
-              key: const Key('toggle-freeze'),
-              onPressed: switch (phase) {
-                FreezePhase.live => _freezeSelected,
-                FreezePhase.capturing => null,
-                FreezePhase.frozen => _thawAndEdit,
-              },
-              icon: Icon(
-                phase == FreezePhase.frozen
-                    ? Icons.edit_outlined
-                    : Icons.lock_outline,
+                ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
+  String _milliseconds(Duration duration) =>
+      '${(duration.inMicroseconds / 1000).toStringAsFixed(1)} ms';
+
+  String _replayDifference(ReplayResult widgets, ReplayResult images) {
+    final difference = widgets.prepareTotal - images.prepareTotal;
+    if (difference == Duration.zero) return '今回のパン・ズームでは処理量に差が出ませんでした';
+    final change = difference.isNegative ? '増えた' : '減った';
+    return '画像を使って$change処理時間  ${_milliseconds(difference.abs())}';
+  }
+
+  Widget _controls() {
+    final result = _result;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              SizedBox(
+                width: 160,
+                height: 44,
+                child: FilledButton.tonal(
+                  key: const Key('compare'),
+                  onPressed: _working == null ? _compare : null,
+                  child: const Text(
+                    '同じ動きで比較',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ),
-              label: Text(phase == FreezePhase.frozen ? '解凍して編集' : 'タイルを凍結'),
+              SizedBox(
+                width: 168,
+                height: 44,
+                child: TextButton(
+                  key: const Key('display-mode'),
+                  onPressed: _working == null ? _toggleMode : null,
+                  child: Text(
+                    _useImages ? '表示：画像 + Widget' : '表示：すべて Widget',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (_working case final status?)
+            SizedBox(
+              height: MediaQuery.textScalerOf(context).scale(22),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(status, maxLines: 1),
+              ),
+            )
+          else if (_error case final error?)
+            Semantics(liveRegion: true, child: Text(error)),
+          if (_working == null && result != null)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                '${_replayDifference(result.widgets, result.images)}\n'
+                '画像を作る時間（最初の一度）  ${_milliseconds(result.capture)}\n'
+                '描画準備 p95：Widget ${_milliseconds(result.widgets.prepareP95)} / 画像 ${_milliseconds(result.images.prepareP95)}\n'
+                'フレーム間隔 p95：${_milliseconds(result.widgets.intervalP95)} / ${_milliseconds(result.images.intervalP95)}\n'
+                '※ 処理時間の差は再生中の描画準備の合計',
+                key: const Key('comparison-result'),
+                style: const TextStyle(fontSize: 12),
+              ),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -275,34 +430,7 @@ class _CanvasDemoState extends State<_CanvasDemo> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                const title = Text(
-                  '無限キャンバス',
-                  style: TextStyle(
-                    color: _ink,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 24,
-                  ),
-                );
-                const instructions = Text(
-                  'ドラッグで移動 · ホイール／ピンチで拡大縮小',
-                  style: TextStyle(color: Color(0xff48606b), fontSize: 13),
-                );
-                return constraints.maxWidth < 650
-                    ? const Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [title, instructions],
-                      )
-                    : const Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [title, instructions],
-                      );
-              },
-            ),
-          ),
+          _controls(),
           Expanded(
             child: LayoutBuilder(
               builder: (context, bounds) {
@@ -315,15 +443,25 @@ class _CanvasDemoState extends State<_CanvasDemo> {
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          CanvasViewport(
-                            key: const Key('canvas'),
-                            camera: _camera,
-                            tile: _buildTile,
+                          IgnorePointer(
+                            ignoring: _working != null,
+                            child: CanvasViewport(
+                              key: _viewport,
+                              camera: _camera,
+                              tile: _buildTile,
+                              describeTiles: _describeTiles,
+                            ),
                           ),
                           Positioned(
                             left: 16,
                             bottom: 14,
-                            child: _ZoomBar(camera: _camera),
+                            child: ExcludeFocus(
+                              excluding: _working != null,
+                              child: IgnorePointer(
+                                ignoring: _working != null,
+                                child: _ZoomBar(camera: _camera),
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -332,8 +470,8 @@ class _CanvasDemoState extends State<_CanvasDemo> {
                       width: wide ? 294 : null,
                       height: wide
                           ? null
-                          : (bounds.maxHeight * 0.53)
-                                .clamp(0.0, 275.0)
+                          : (bounds.maxHeight * .32)
+                                .clamp(0.0, 130.0)
                                 .toDouble(),
                       child: _inspector(),
                     ),
@@ -411,30 +549,61 @@ class _TileFace extends StatelessWidget {
   Widget build(BuildContext context) => ColoredBox(
     color: _colors[tile.color],
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (tile.title != 'タイル ${id.x}, ${id.y}')
-            Text(
-              '${id.x}, ${id.y}',
+          Row(
+            children: [
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Color(0x290c343c),
+                  shape: BoxShape.circle,
+                ),
+                child: SizedBox(width: 8, height: 8),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                '${id.x}, ${id.y}',
+                style: const TextStyle(
+                  inherit: false,
+                  color: Color(0xff42575a),
+                  fontSize: 10,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Expanded(
+            child: Text(
+              tile.title.isEmpty ? '無題' : tile.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 inherit: false,
-                color: Color(0xff42575a),
-                fontSize: 11,
+                color: _ink,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                height: 1.15,
               ),
             ),
-          const Spacer(),
-          Text(
-            tile.title.isEmpty ? '無題' : tile.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              inherit: false,
-              color: _ink,
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              height: 1.15,
+          ),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0x230c343c),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+              child: Text(
+                (id.x + id.y).isEven ? '確認待ち' : 'アイデア',
+                style: const TextStyle(
+                  inherit: false,
+                  color: _ink,
+                  fontSize: 9,
+                  height: 1.1,
+                ),
+              ),
             ),
           ),
         ],

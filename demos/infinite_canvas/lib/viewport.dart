@@ -9,15 +9,51 @@ typedef CanvasCamera = ({Offset center, double zoom});
 const homeCamera = (center: Offset.zero, zoom: 1.0);
 const tileSize = Size(164, 112);
 const _spacing = Size(184, 132);
-const minZoom = 0.4;
+const minZoom = 0.10;
 const maxZoom = 2.5;
 const _canvasColor = Color(0xff101a27);
+const _firstColumn = -8;
+const _lastColumn = 7;
+const _firstRow = -6;
+const _lastRow = 5;
+const boardSize = Size(16 * 184, 12 * 132);
+
+Iterable<TileId> get boardTiles sync* {
+  for (var y = _firstRow; y <= _lastRow; y++) {
+    for (var x = _firstColumn; x <= _lastColumn; x++) {
+      yield (x: x, y: y);
+    }
+  }
+}
+
+Iterable<TileId> _visibleTiles(Size viewport, CanvasCamera camera) sync* {
+  final world = Rect.fromCenter(
+    center: camera.center,
+    width: viewport.width / camera.zoom + tileSize.width,
+    height: viewport.height / camera.zoom + tileSize.height,
+  );
+  final left = math.max(_firstColumn, (world.left / _spacing.width).ceil());
+  final right = math.min(_lastColumn, (world.right / _spacing.width).floor());
+  final top = math.max(_firstRow, (world.top / _spacing.height).ceil());
+  final bottom = math.min(_lastRow, (world.bottom / _spacing.height).floor());
+  for (var y = top; y <= bottom; y++) {
+    for (var x = left; x <= right; x++) {
+      yield (x: x, y: y);
+    }
+  }
+}
 
 class CanvasViewport extends StatefulWidget {
-  const CanvasViewport({super.key, required this.camera, required this.tile});
+  const CanvasViewport({
+    super.key,
+    required this.camera,
+    required this.tile,
+    required this.describeTiles,
+  });
 
   final ValueNotifier<CanvasCamera> camera;
   final Widget Function(TileId) tile;
+  final String Function(List<TileId>) describeTiles;
 
   @override
   State<CanvasViewport> createState() => _CanvasViewportState();
@@ -82,13 +118,9 @@ class _CanvasViewportState extends State<CanvasViewport> {
             valueListenable: widget.camera,
             builder: (context, camera, _) {
               final half = size.center(Offset.zero);
-              final world = Rect.fromCenter(
-                center: camera.center,
-                width: size.width / camera.zoom + tileSize.width,
-                height: size.height / camera.zoom + tileSize.height,
-              );
               final scaledSize = tileSize * camera.zoom;
               final origin = half - camera.center * camera.zoom;
+              final visible = _visibleTiles(size, camera).toList();
               return ClipRect(
                 child: Stack(
                   fit: StackFit.expand,
@@ -99,36 +131,52 @@ class _CanvasViewportState extends State<CanvasViewport> {
                         painter: _DotGrid(origin, camera.zoom),
                       ),
                     ),
-                    for (
-                      var y = (world.top / _spacing.height).ceil();
-                      y <= (world.bottom / _spacing.height).floor();
-                      y++
-                    )
-                      for (
-                        var x = (world.left / _spacing.width).ceil();
-                        x <= (world.right / _spacing.width).floor();
-                        x++
-                      )
-                        Positioned(
-                          key: ValueKey<TileId>((x: x, y: y)),
-                          left:
-                              origin.dx +
-                              x * _spacing.width * camera.zoom -
-                              scaledSize.width / 2,
-                          top:
-                              origin.dy +
-                              y * _spacing.height * camera.zoom -
-                              scaledSize.height / 2,
-                          width: scaledSize.width,
-                          height: scaledSize.height,
-                          child: FittedBox(
-                            fit: BoxFit.fill,
-                            child: SizedBox.fromSize(
-                              size: tileSize,
-                              child: widget.tile((x: x, y: y)),
+                    for (final id in visible)
+                      Positioned(
+                        key: ValueKey<TileId>(id),
+                        left:
+                            origin.dx +
+                            id.x * _spacing.width * camera.zoom -
+                            scaledSize.width / 2,
+                        top:
+                            origin.dy +
+                            id.y * _spacing.height * camera.zoom -
+                            scaledSize.height / 2,
+                        width: scaledSize.width,
+                        height: scaledSize.height,
+                        child: FittedBox(
+                          fit: BoxFit.fill,
+                          child: SizedBox.fromSize(
+                            size: tileSize,
+                            child: widget.tile(id),
+                          ),
+                        ),
+                      ),
+                    Positioned(
+                      top: 10,
+                      left: 12,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: _canvasColor.withAlpha(235),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            child: Text(
+                              widget.describeTiles(visible),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                              ),
                             ),
                           ),
                         ),
+                      ),
+                    ),
                   ],
                 ),
               );
@@ -148,7 +196,7 @@ class _DotGrid extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final step = 24 * zoom;
+    final step = math.max(12.0, 24 * zoom);
     final paint = Paint()..color = const Color(0xff344459);
     for (var y = origin.dy % step; y < size.height; y += step) {
       for (var x = origin.dx % step; x < size.width; x += step) {
