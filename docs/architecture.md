@@ -48,7 +48,7 @@ await controller.freeze(() async {
 | `experiments/offscreen_canvas/` | 独立した描画パイプラインと画像切り替えの試作 |
 | `experiments/` | 描画方式など、採用前の技術検証 |
 | `articles/`（候補） | 記事本文、メタデータ、図版 |
-| `demos/`（候補） | 記事内の Flutter デモ |
+| `demos/infinite_canvas/` | タイルの編集と凍結を試せる無限キャンバス |
 | `packages/freeze_frame/` | デモ領域を画像に切り替える共通 API |
 
 公開候補はビルド成果物を Cloudflare Workers Static Assets に渡す構成。GitHub Actions ではローカルと同じビルドを実行し、成果物だけを公開対象とする。採用前に記事 URL の直接アクセス、再読み込み、未知のパスの 404、Wasm の MIME タイプ、圧縮・キャッシュ、デモの起動を確認する。 [Cloudflare CLI のビルドとデプロイ](https://developers.cloudflare.com/cf/projects/) · [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/)

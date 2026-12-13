@@ -1,0 +1,15 @@
+name: infinite_canvas_demo
+publish_to: none
+environment:
+  sdk: ^3.14.0
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.13.0
+  freeze_frame:
+    path: ../../packages/freeze_frame
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true

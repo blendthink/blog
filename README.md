@@ -5,6 +5,8 @@ Interactive technical blog powered by Flutter and Dart.
 
 [アーキテクチャ候補](docs/architecture.md) · [初期ロードの比較検証](experiments/initial_load/README.md)
 
+[無限キャンバスのデモ](demos/infinite_canvas/README.md)
+
 ## Flutter SDK
 
 `mise.toml` で Flutter stable を固定しています。同梱の Dart も mise 経由で使用します。`mise.lock` の配布 URL と SHA-256 を使ってインストールします。
