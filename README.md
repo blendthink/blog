@@ -5,7 +5,7 @@ Interactive technical blog powered by Flutter and Dart.
 
 [アーキテクチャ候補](docs/architecture.md) · [初期ロードの比較検証](experiments/initial_load/README.md)
 
-[無限キャンバスのデモ](demos/infinite_canvas/README.md)
+[無限キャンバスのデモ](demos/infinite_canvas/README.md) · [カードゲームのデモ](demos/card_table/README.md)
 
 ## Flutter SDK
 
