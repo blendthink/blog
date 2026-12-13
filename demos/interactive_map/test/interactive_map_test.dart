@@ -112,6 +112,27 @@ void main() {
         FreezePhase.frozen,
       );
 
+      for (var step = 0; step < 8 && camera.value.entry(0, 0) < 1; step++) {
+        await tester.tap(find.byTooltip('拡大'));
+        await tester.pumpAndSettle();
+      }
+      expect(camera.value.entry(0, 0), greaterThanOrEqualTo(1));
+      expect(park.phase, FreezePhase.live);
+      expect(bridge.phase, FreezePhase.live);
+      expect(
+        tester.widget<FreezeView>(background).controller.phase,
+        FreezePhase.frozen,
+      );
+
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('全体表示'));
+        await tester.pump();
+        await waitForFrozen(park);
+      });
+      await tester.pumpAndSettle();
+      expect(bridge.phase, FreezePhase.live);
+      expect(camera.value.storage, orderedEquals(beforeSelection.storage));
+
       await tester.tap(find.byKey(const Key('freeze-map')));
       await tester.pump();
       expect(

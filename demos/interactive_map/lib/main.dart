@@ -13,6 +13,7 @@ const _ink = Color(0xff203b32);
 const _muted = Color(0xff536960);
 const _line = Color(0xffccd9ce);
 const _accent = Color(0xff24654e);
+const _detailScale = 1.0;
 
 class InteractiveMapApp extends StatelessWidget {
   const InteractiveMapApp({super.key});
@@ -46,6 +47,7 @@ class _MapDemoState extends State<_MapDemo> {
   late final _layerChanges = Listenable.merge(_layers);
   Place? _selected;
   bool _freezeEnabled = true;
+  bool _showMarkerDetails = false;
   bool _freezeQueued = false;
   bool _freezing = false;
   bool _refreshScheduled = false;
@@ -95,7 +97,7 @@ class _MapDemoState extends State<_MapDemo> {
         if (!_freezeEnabled) break;
         await _capture(_background, const MapArtwork(), mapSize);
         for (final place in Place.values) {
-          if (!mounted || !_freezeEnabled) break;
+          if (!mounted || !_freezeEnabled || _showMarkerDetails) break;
           if (place != _selected) {
             await _capture(
               _markers[place]!,
@@ -148,6 +150,18 @@ class _MapDemoState extends State<_MapDemo> {
     _queueFreeze();
   }
 
+  void _updateMarkerDetails(bool showDetails) {
+    if (showDetails == _showMarkerDetails) return;
+    setState(() => _showMarkerDetails = showDetails);
+    if (showDetails) {
+      for (final marker in _markers.values) {
+        marker.thaw();
+      }
+    } else if (_freezeEnabled) {
+      _queueFreeze();
+    }
+  }
+
   @override
   void dispose() {
     PaintingBinding.instance.systemFonts.removeListener(_refreshSnapshots);
@@ -158,6 +172,7 @@ class _MapDemoState extends State<_MapDemo> {
   }
 
   Widget _map() => _MapViewport(
+    onDetailChanged: _updateMarkerDetails,
     child: SizedBox.fromSize(
       size: mapSize,
       child: Stack(
@@ -314,7 +329,12 @@ class _MapDemoState extends State<_MapDemo> {
                         .where((layer) => layer.phase == FreezePhase.frozen)
                         .length;
                     return Text(
-                      _error ?? 'ドラッグで移動 · ホイール／ピンチで拡大縮小 · 凍結 $count レイヤー',
+                      _error ??
+                          '凍結 $count レイヤー · ${!_freezeEnabled
+                              ? '全レイヤーを Widget で表示'
+                              : _showMarkerDetails
+                              ? '拡大表示：マーカーは Widget'
+                              : '広域表示：待機中のマーカーを凍結'}',
                       style: const TextStyle(fontSize: 13, color: _muted),
                     );
                   },
@@ -354,9 +374,10 @@ class _MapDemoState extends State<_MapDemo> {
 }
 
 class _MapViewport extends StatefulWidget {
-  const _MapViewport({required this.child});
+  const _MapViewport({required this.child, required this.onDetailChanged});
 
   final Widget child;
+  final ValueChanged<bool> onDetailChanged;
 
   @override
   State<_MapViewport> createState() => _MapViewportState();
@@ -367,6 +388,15 @@ class _MapViewportState extends State<_MapViewport> {
   static const _minScale = .2;
   static const _maxScale = 3.0;
   Size? _size;
+
+  @override
+  void initState() {
+    super.initState();
+    _camera.addListener(_reportDetail);
+  }
+
+  void _reportDetail() =>
+      widget.onDetailChanged(_camera.value.entry(0, 0) >= _detailScale);
 
   void _setScale(double scale, Offset scene, Offset viewportPoint) {
     final zoom = scale.clamp(_minScale, _maxScale).toDouble();
@@ -445,7 +475,7 @@ class _MapViewportState extends State<_MapViewport> {
                               : null,
                         ),
                         Text(
-                          '${(zoom * 100).round()}%',
+                          '${(zoom * 100).floor()}%',
                           style: const TextStyle(color: _ink),
                         ),
                         IconButton(
