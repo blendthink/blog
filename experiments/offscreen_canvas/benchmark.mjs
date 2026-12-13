@@ -211,7 +211,7 @@ async function measure({call, evaluate, waitFor, gpuMemory, setSession}, conditi
     const {frameIntervals, animationFrames} = result.result.value;
     assert.ok(frameIntervals.length >= 20 && frameIntervals.every(value => value > 0));
     const after = await metrics(call);
-    const capture = mode === 'frozen'
+    const capture = mode === 'frozen' || mode === 'boundary-image'
       ? await evaluate("performance.getEntriesByName('capture-complete')[0].startTime - performance.getEntriesByName('capture-requested')[0].startTime")
       : null;
     await call('HeapProfiler.collectGarbage');
@@ -244,11 +244,14 @@ function* conditions() {
     {mode: 'live'},
     {mode: 'frozen', ratio: 1},
     {mode: 'snapshot', ratio: 1},
+    {mode: 'boundary-image', ratio: 1},
     {mode: 'boundary'},
     {mode: 'frozen', ratio: 2},
     {mode: 'snapshot', ratio: 2},
+    {mode: 'boundary-image', ratio: 2},
     {mode: 'frozen', ratio: 3},
     {mode: 'snapshot', ratio: 3},
+    {mode: 'boundary-image', ratio: 3},
   ];
   for (let trial = 0; trial < 3; trial++) {
     for (const tiles of (trial % 2 ? [...counts].reverse() : counts)) {

@@ -2,6 +2,7 @@ import 'dart:js_interop';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -35,6 +36,8 @@ class CanvasExperiment extends StatefulWidget {
 class _CanvasExperimentState extends State<CanvasExperiment> {
   final transformation = TransformationController();
   final query = Uri.base.queryParameters;
+  final boundaryKey = GlobalKey();
+  late final captureFromBoundary = query['mode'] == 'boundary-image';
   Ticker? benchmarkTicker;
   late final snapshotController = query['mode'] == 'snapshot'
       ? SnapshotController(allowSnapshotting: true)
@@ -70,7 +73,7 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
 
   Future<void> prepareBenchmark() async {
     if (!mounted) return;
-    if (query['mode'] == 'frozen') {
+    if (query['mode'] == 'frozen' || captureFromBoundary) {
       await toggleFreeze();
       if (!mounted || image == null) return;
       await WidgetsBinding.instance.endOfFrame;
@@ -131,17 +134,23 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
       capturing = true;
       status = '画像を生成中';
     });
-    final stopwatch = Stopwatch()..start();
-    mark('capture-requested');
     try {
-      final snapshot = await captureWidget(
-        Directionality(
-          textDirection: Directionality.of(context),
-          child: TileScene(columns: columns, selected: selected),
-        ),
-        sceneSize,
-        captureRatio,
-      );
+      if (captureFromBoundary) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return;
+      }
+      final stopwatch = Stopwatch()..start();
+      mark('capture-requested');
+      final snapshot = captureFromBoundary
+          ? await capturePaintedScene()
+          : await captureWidget(
+              Directionality(
+                textDirection: Directionality.of(context),
+                child: TileScene(columns: columns, selected: selected),
+              ),
+              sceneSize,
+              captureRatio,
+            );
       if (!mounted) {
         snapshot.dispose();
         return;
@@ -155,12 +164,19 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
             ' · ${stopwatch.elapsedMicroseconds / 1000} ms';
       });
     } catch (error, stack) {
-      debugPrint('Offscreen capture failed: $error\n$stack');
+      debugPrint('Canvas capture failed: $error\n$stack');
       if (!mounted) return;
       setState(() => status = '画像の生成に失敗しました');
     } finally {
       if (mounted) setState(() => capturing = false);
     }
+  }
+
+  Future<ui.Image> capturePaintedScene() {
+    final boundary = boundaryKey.currentContext!.findRenderObject()!;
+    return (boundary as RenderRepaintBoundary).toImage(
+      pixelRatio: captureRatio,
+    );
   }
 
   @override
@@ -255,6 +271,9 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
         data: MediaQuery.of(context).copyWith(devicePixelRatio: captureRatio),
         child: SnapshotWidget(controller: snapshot, child: scene),
       );
+    }
+    if (captureFromBoundary) {
+      return RepaintBoundary(key: boundaryKey, child: scene);
     }
     return query['mode'] == 'boundary' ? RepaintBoundary(child: scene) : scene;
   }
