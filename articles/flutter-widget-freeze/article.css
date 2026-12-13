@@ -263,6 +263,7 @@ code { font-size: .86em; overflow-wrap: anywhere; }
   text-align: center;
 }
 .home { width: min(840px, 100% - 64px); padding-block: clamp(38px, 8vw, 86px); }
+.home-title { font: inherit; }
 .author-profile {
   padding-block-end: clamp(32px, 7vw, 56px);
   border-block-end: 1px solid var(--line);
@@ -272,6 +273,7 @@ code { font-size: .86em; overflow-wrap: anywhere; }
   align-items: center;
   grid-template-columns: auto minmax(0, 1fr);
   gap: clamp(18px, 5vw, 42px);
+  margin-block-start: 16px;
 }
 .author-avatar {
   display: block;
@@ -281,9 +283,8 @@ code { font-size: .86em; overflow-wrap: anywhere; }
   border-radius: 50%;
   border: 1px solid var(--line);
 }
-.author-role { color: var(--muted); font-size: .85rem; }
-.author-profile h1 { font-size: clamp(1.7rem, 5vw, 3rem); }
-.author-profile h1 span {
+.author-name { font-size: clamp(1.7rem, 5vw, 3rem); }
+.author-name span {
   display: block;
   color: var(--muted);
   font-size: .9rem;
