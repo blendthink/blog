@@ -12,7 +12,7 @@
 
 最初の比較は Flutter 単独と静的 HTML ＋ `iframe` で行う。Flutter 公式の埋め込み API で複数ビューが 1 つのエンジンを共有できるため、複数デモの運用コストを測る段階で埋め込みビューを試す。初回は両候補で同じ JS ビルドとデモを使い、Wasm や配信方式の比較は測定条件を分ける。 [Flutter Web の埋め込み](https://docs.flutter.dev/platform-integration/web/embedding-flutter-web) · [Flutter Web の初期化](https://docs.flutter.dev/platform-integration/web/initialization)
 
-最初の記事は `/articles/flutter-widget-freeze/` に置き、同一オリジンの `iframe` を起動操作で 1 個ずつマウントする。切り替え時に前のフレームを削除する。起動状態はフレームからの `flutter-first-frame` の通知で更新し、通知元のオリジンとフレームを照合する。Flutter の描画までの目安として `demo-first-frame`、本文の描画機会の目安として `article-visible` を記録する。 [Web の初回フレーム通知](https://chromium.googlesource.com/external/github.com/flutter/flutter/+/0748e48b3a113497b83f428047d21d29ad4ed994/engine/src/flutter/lib/web_ui/lib/src/engine/platform_dispatcher.dart)
+最初の記事は `/articles/flutter-infinite-canvas-performance/` に置き、同一オリジンの `iframe` を起動操作で 1 個ずつマウントする。切り替え時に前のフレームを削除する。デモ共通の `/frame-ready.js` が `flutter-first-frame` を受けて親に通知し、記事は通知元のオリジンとフレームを照合して起動状態を更新する。Flutter の描画までの目安として `demo-first-frame`、本文の描画機会の目安として `article-visible` を記録する。 [Web の初回フレーム通知](https://chromium.googlesource.com/external/github.com/flutter/flutter/+/0748e48b3a113497b83f428047d21d29ad4ed994/engine/src/flutter/lib/web_ui/lib/src/engine/platform_dispatcher.dart)
 
 ## 描画方式
 

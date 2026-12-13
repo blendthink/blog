@@ -16,7 +16,6 @@ const demos = [
   {source: 'document_editor', slug: 'document-editor'},
   {source: 'interactive_map', slug: 'interactive-map'},
 ];
-const article = '/articles/flutter-widget-freeze/';
 const bootstrap = '<script src="flutter_bootstrap.js" async></script>';
 
 async function run(executable, cwd, command) {
@@ -71,7 +70,7 @@ for (const {slug, directory, html} of builds) {
   });
   await writeFile(
     join(target, 'index.html'),
-    html.replace(bootstrap, `<script src="${article}frame-ready.js"></script>\n  ${bootstrap}`),
+    html.replace(bootstrap, `<script src="/frame-ready.js"></script>\n  ${bootstrap}`),
   );
 }
 

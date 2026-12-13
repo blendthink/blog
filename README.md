@@ -9,7 +9,7 @@ Interactive technical blog powered by Flutter and Dart.
 
 ## 最初の記事のプレビュー
 
-Jaspr でトップと記事の HTML を生成し、D2 の図を SVG に変換します。Flutter Web のデモも同じ公開ディレクトリにまとめます。[記事を開く](http://127.0.0.1:8000/articles/flutter-widget-freeze/)。
+Jaspr でトップと記事の HTML を生成し、D2 の図を SVG に変換します。Flutter Web のデモも同じ公開ディレクトリにまとめます。[記事を開く](http://127.0.0.1:8000/articles/flutter-infinite-canvas-performance/)。
 
 ```sh
 MISE_LOCKED_SCOPES=project mise install --locked d2
