@@ -1,0 +1,7 @@
+name: offscreen_canvas_experiment
+publish_to: none
+environment:
+  sdk: ^3.14.0
+dependencies:
+  flutter:
+    sdk: flutter

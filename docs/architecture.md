@@ -22,6 +22,7 @@
 | --- | --- |
 | `docs/` | 要件と設計の判断、計測結果 |
 | `experiments/initial_load/` | 本文の表示とデモ起動を比較する試作 |
+| `experiments/offscreen_canvas/` | 独立した描画パイプラインと画像切り替えの試作 |
 | `experiments/` | 描画方式など、採用前の技術検証 |
 | `articles/`（候補） | 記事本文、メタデータ、図版 |
 | `demos/`（候補） | 記事内の Flutter デモ |
