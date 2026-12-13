@@ -127,6 +127,7 @@ code { font-size: .86em; overflow-wrap: anywhere; }
 .toc-links a[aria-current="location"]::before { background: var(--accent); }
 .contents a:hover, .site-nav a:hover { text-decoration: underline; }
 .article-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 58px; }
+.advent-calendar { padding-block-end: 20px; border-block-end: 1px solid var(--line); }
 .article-body section > p { margin-block: 15px; }
 .article-body h2 { font-size: clamp(1.48rem, 2.9vw, 2rem); margin-bottom: 16px; }
 .article-body h3 { font-size: 1.22rem; }
