@@ -104,11 +104,21 @@ try {
   console.log(JSON.stringify({browser: version.product}));
   const trials = 3;
   const counts = [96, 384, 1536, 6144];
+  const cases = [
+    {mode: 'live'},
+    {mode: 'frozen', ratio: 1},
+    {mode: 'snapshot', ratio: 1},
+    {mode: 'boundary'},
+    {mode: 'frozen', ratio: 2},
+    {mode: 'snapshot', ratio: 2},
+    {mode: 'frozen', ratio: 3},
+    {mode: 'snapshot', ratio: 3},
+  ];
   for (let trial = 0; trial < trials; trial++) {
     for (const tiles of (trial % 2 ? [...counts].reverse() : counts)) {
-      const unrotated = [0,1,2,3];
-      const ratios = unrotated.slice(trial % 4).concat(unrotated.slice(0,trial % 4));
-      for (const ratio of ratios) {
+      const offset = trial * 3 % cases.length;
+      const orderedCases = cases.slice(offset).concat(cases.slice(0, offset));
+      for (const {mode, ratio} of orderedCases) {
         const {browserContextId} = await call('Target.createBrowserContext', {}, false);
         try {
           const {targetId} = await call('Target.createTarget', {
@@ -123,8 +133,8 @@ try {
           await call('Emulation.setDeviceMetricsOverride', {
             width: 1000, height: 720, deviceScaleFactor: 1, mobile: false,
           });
-          const mode = ratio === 0 ? 'live' : 'frozen';
-          const params = new URLSearchParams({benchmark: '1', tiles, mode, ratio});
+          const params = new URLSearchParams({benchmark: '1', tiles, mode});
+          if (ratio !== undefined) params.set('ratio', ratio);
           const url = `${origin}/?${params}`;
           await call('Page.navigate', {url});
           await waitFor(`location.href === ${JSON.stringify(url)} && performance.getEntriesByName('benchmark-ready').length === 1`);
@@ -137,7 +147,7 @@ try {
           const {frameIntervals, animationFrames} = result.result.value;
           assert.ok(frameIntervals.length >= 20 && frameIntervals.every(value => value > 0));
           const after = await metrics();
-          const capture = ratio
+          const capture = mode === 'frozen'
             ? await evaluate("performance.getEntriesByName('capture-complete')[0].startTime - performance.getEntriesByName('capture-requested')[0].startTime")
             : null;
           await call('HeapProfiler.collectGarbage');
@@ -145,7 +155,7 @@ try {
           assert.ok(heapBytes > 0);
           const taskMsPerFrame = (after.TaskDuration - before.TaskDuration) * 1000
             / animationFrames;
-          console.log(JSON.stringify({trial,tiles,ratio,frameIntervals,taskMsPerFrame,capture,heapBytes}));
+          console.log(JSON.stringify({trial,tiles,mode,ratio,frameIntervals,taskMsPerFrame,capture,heapBytes}));
         } finally {
           await call('Target.disposeBrowserContext', {browserContextId}, false);
           sessionId = undefined;

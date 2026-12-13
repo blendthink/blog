@@ -28,37 +28,58 @@ Flutter 3.50.3、Apple M2、macOS 27.2.1、ヘッドレス Chrome 159.0.8154.58�
 
 ## パン・ズームの比較
 
-上のリリースビルドを配信した状態で計測する。Node.js と Chrome が必要。以下の Chrome のパスは macOS の例。
+上のリリースビルドを配信した状態で計測する。Node.js と Chrome が必要。以下の Chrome のパスは macOS の例。スクリプトは各試行の結果を JSON Lines で出力する。
 
 ```sh
 node benchmark.mjs "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" http://127.0.0.1:8000/
 ```
 
-Apple M2、macOS 27.2.1、Flutter 3.50.3、JS リリース版（CanvasKit、`--no-web-resources-cdn`）、ヘッドレス Chrome 159.0.8154.58、1,000 × 720、ブラウザー DPR 1。ローカル HTTP 配信で各試行を新規ブラウザーコンテキストから開始した。576 × 384 論理ピクセルのキャンバスに、同じタイル数・配置で同じパンと 0.75〜1.25 倍のズームを適用した。各条件 3 回。凍結条件では計測開始前に画像を作成した。
+Apple M2、macOS 27.2.1、Flutter 3.50.3、JS リリース版（CanvasKit、`--no-web-resources-cdn`）、ヘッドレス Chrome 159.0.8154.58、1,000 × 720、ブラウザー DPR 1。ローカル HTTP 配信で各試行を新規ブラウザーコンテキストから開始した。576 × 384 論理ピクセルのキャンバスに、同じタイル数・配置で同じパンと 0.75〜1.25 倍のズームを適用した。各条件 3 回。画像を使う方式は計測前に画像を生成した。
 
-- フレーム間隔はウォームアップ 1 秒後の約 2 秒間、`requestAnimationFrame` の間隔を集計した。値は描画の間隔をみる目安。 [requestAnimationFrame](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame)
-- メインスレッドの処理時間はアニメーション全体の Chrome DevTools Protocol の `TaskDuration` の増分を観測フレーム数で割った値。GC 後の JS ヒープには同プロトコルの `JSHeapUsedSize` を使った。 [Performance](https://chromedevtools.github.io/devtools-protocol/tot/Performance/) · [HeapProfiler](https://chromedevtools.github.io/devtools-protocol/tot/HeapProfiler/)
-- 凍結画像の非圧縮 RGBA 1 枚の理論容量は、1× で 0.84 MiB、2× で 3.38 MiB、3× で 7.59 MiB。実際の GPU 使用量、CanvasKit の Wasm メモリ、生成時のピークは今回の計測対象外。
+- Widget は、タイルを通常の Widget ツリーとして描画する基準。
+- `RepaintBoundary` は、ズーム・パンの変換より内側でタイルのまとまり全体を 1 つの再描画境界で包む。描画コマンドの再利用やエンジンのキャッシュ判断に任せる。 [RepaintBoundary](https://api.flutter.dev/flutter/widgets/RepaintBoundary-class.html)
+- `SnapshotWidget` は、同じ位置で `SnapshotController.allowSnapshotting` を有効にし、子ツリーを保持したまま画像を描画する。画像生成に使うピクセル比は、そのサブツリーの `MediaQuery` に設定した。 [SnapshotWidget](https://api.flutter.dev/flutter/widgets/SnapshotWidget-class.html) · [SnapshotPainter](https://api.flutter.dev/flutter/widgets/SnapshotPainter/paintSnapshot.html)
+- 独立凍結は、別ツリーから生成した画像で表示中のタイルの Widget ツリーを置き換える。
 
-フレーム間隔は 3 回分をまとめて集計した。メインスレッドの処理時間、JS ヒープ、ページごとに最初の画像を生成する時間は、各試行の値の中央値。
+フレーム間隔はウォームアップ 1 秒後の約 2 秒間、`requestAnimationFrame` の間隔を 3 回分まとめて集計した。値は描画の間隔をみる目安。 [requestAnimationFrame](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame)
+
+メインスレッドの処理時間はアニメーション全体の Chrome DevTools Protocol の `TaskDuration` の増分を観測フレーム数で割った値。GC 後の JS ヒープには同プロトコルの `JSHeapUsedSize` を使った。両方とも 3 回の中央値を掲載した。 [Performance](https://chromedevtools.github.io/devtools-protocol/tot/Performance/) · [HeapProfiler](https://chromedevtools.github.io/devtools-protocol/tot/HeapProfiler/)
+
+画像を使う 2 方式の非圧縮 RGBA 1 枚の理論容量は、1× で 0.84 MiB、2× で 3.38 MiB、3× で 7.59 MiB。実際の GPU 使用量、CanvasKit の Wasm メモリ、生成時のピークは今回の計測対象外。表の画像生成時間は独立凍結でページごとに最初の画像を作る時間の中央値。
 
 | タイル数 | 表示 | フレーム間隔 p50 / p95 (ms) | 25 ms 超 | メインスレッド (ms/フレーム) | JS ヒープ (MiB) | 画像生成 (ms) |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| 96 | Widget | 16.7 / 16.7 | 0/358 | 2.76 | 9.10 | — |
-| 96 | 凍結 1× | 16.7 / 16.8 | 0/359 | 2.31 | 9.09 | 31.9 |
-| 96 | 凍結 2× | 16.7 / 16.8 | 0/357 | 1.90 | 9.11 | 41.1 |
-| 96 | 凍結 3× | 16.7 / 16.8 | 0/358 | 1.94 | 9.11 | 55.3 |
-| 384 | Widget | 16.7 / 16.8 | 0/358 | 3.38 | 9.50 | — |
-| 384 | 凍結 1× | 16.7 / 16.8 | 0/359 | 1.98 | 9.21 | 36.0 |
-| 384 | 凍結 2× | 16.7 / 16.7 | 0/359 | 2.13 | 9.22 | 45.9 |
-| 384 | 凍結 3× | 16.7 / 16.8 | 0/359 | 2.11 | 9.22 | 59.0 |
-| 1,536 | Widget | 16.7 / 16.7 | 0/358 | 5.53 | 11.07 | — |
-| 1,536 | 凍結 1× | 16.7 / 16.7 | 0/360 | 2.08 | 9.22 | 39.9 |
-| 1,536 | 凍結 2× | 16.7 / 16.7 | 0/358 | 2.10 | 9.24 | 44.4 |
-| 1,536 | 凍結 3× | 16.7 / 16.7 | 0/359 | 2.11 | 9.23 | 51.1 |
-| 6,144 | Widget | 16.7 / 16.7 | 0/358 | 13.53 | 17.38 | — |
-| 6,144 | 凍結 1× | 16.7 / 16.8 | 0/359 | 1.75 | 9.22 | 66.6 |
-| 6,144 | 凍結 2× | 16.7 / 16.7 | 0/358 | 2.03 | 9.24 | 69.3 |
-| 6,144 | 凍結 3× | 16.7 / 16.8 | 0/359 | 2.03 | 9.25 | 77.3 |
+| 96 | Widget | 16.7 / 16.7 | 0/358 | 2.62 | 9.12 | — |
+| 96 | RepaintBoundary | 16.7 / 16.7 | 0/358 | 2.28 | 9.21 | — |
+| 96 | SnapshotWidget 1× | 16.7 / 16.8 | 0/360 | 1.86 | 9.18 | — |
+| 96 | SnapshotWidget 2× | 16.7 / 16.7 | 0/358 | 2.31 | 9.19 | — |
+| 96 | SnapshotWidget 3× | 16.7 / 16.7 | 0/359 | 2.20 | 9.18 | — |
+| 96 | 独立凍結 1× | 16.7 / 16.8 | 0/359 | 2.12 | 9.11 | 31.6 |
+| 96 | 独立凍結 2× | 16.7 / 16.8 | 0/358 | 2.15 | 9.13 | 40.1 |
+| 96 | 独立凍結 3× | 16.7 / 16.8 | 0/358 | 2.07 | 9.13 | 55.1 |
+| 384 | Widget | 16.7 / 16.7 | 0/359 | 3.49 | 9.51 | — |
+| 384 | RepaintBoundary | 16.7 / 16.8 | 0/358 | 2.33 | 9.62 | — |
+| 384 | SnapshotWidget 1× | 16.7 / 16.7 | 0/360 | 2.33 | 9.55 | — |
+| 384 | SnapshotWidget 2× | 16.7 / 16.8 | 0/359 | 2.18 | 9.58 | — |
+| 384 | SnapshotWidget 3× | 16.7 / 16.7 | 0/358 | 2.21 | 9.58 | — |
+| 384 | 独立凍結 1× | 16.7 / 16.8 | 0/359 | 2.18 | 9.22 | 35.9 |
+| 384 | 独立凍結 2× | 16.7 / 16.8 | 0/358 | 2.10 | 9.24 | 45.3 |
+| 384 | 独立凍結 3× | 16.7 / 16.7 | 0/357 | 2.35 | 9.24 | 58.3 |
+| 1,536 | Widget | 16.7 / 16.7 | 0/358 | 5.45 | 11.10 | — |
+| 1,536 | RepaintBoundary | 16.7 / 16.7 | 0/359 | 3.34 | 11.20 | — |
+| 1,536 | SnapshotWidget 1× | 16.7 / 16.7 | 0/360 | 1.93 | 11.13 | — |
+| 1,536 | SnapshotWidget 2× | 16.7 / 16.8 | 0/359 | 2.17 | 11.15 | — |
+| 1,536 | SnapshotWidget 3× | 16.7 / 16.7 | 0/357 | 2.48 | 11.15 | — |
+| 1,536 | 独立凍結 1× | 16.7 / 16.7 | 0/359 | 1.46 | 9.24 | 39.8 |
+| 1,536 | 独立凍結 2× | 16.7 / 16.8 | 0/359 | 2.30 | 9.25 | 43.9 |
+| 1,536 | 独立凍結 3× | 16.7 / 16.8 | 0/360 | 2.29 | 9.26 | 50.5 |
+| 6,144 | Widget | 16.7 / 16.8 | 0/359 | 13.43 | 17.40 | — |
+| 6,144 | RepaintBoundary | 16.7 / 16.7 | 0/357 | 5.67 | 17.47 | — |
+| 6,144 | SnapshotWidget 1× | 16.7 / 16.7 | 0/359 | 1.82 | 17.44 | — |
+| 6,144 | SnapshotWidget 2× | 16.7 / 16.7 | 0/358 | 2.16 | 17.45 | — |
+| 6,144 | SnapshotWidget 3× | 16.7 / 16.8 | 0/358 | 2.16 | 17.46 | — |
+| 6,144 | 独立凍結 1× | 16.7 / 16.8 | 0/359 | 1.95 | 9.25 | 65.8 |
+| 6,144 | 独立凍結 2× | 16.7 / 16.8 | 0/359 | 2.52 | 9.26 | 69.9 |
+| 6,144 | 独立凍結 3× | 16.7 / 16.7 | 0/358 | 2.30 | 9.27 | 78.2 |
 
-今回の 60 Hz 相当の環境では、どの条件もフレーム間隔の p95 は 16.7〜16.8 ms だった。6,144 タイルでは、凍結でメインスレッドの処理が 13.53 ms/フレームから 1.75〜2.03 ms/フレームに、JS ヒープが 17.38 MiB から 9.22〜9.25 MiB に減った。1× から 3× に上げると画像の理論容量は 9 倍になり、最初の画像生成は 66.6 ms から 77.3 ms に増えた。
+約 60 Hz の計測環境で、全条件のフレーム間隔の p95 は 16.7〜16.8 ms だった。6,144 タイルではメインスレッドの処理が Widget の 13.43 ms/フレームから RepaintBoundary で 5.67 ms/フレーム、SnapshotWidget と独立凍結では 1.82〜2.52 ms/フレームに減った。SnapshotWidget の JS ヒープは Widget に近い 17.44〜17.46 MiB で、独立凍結では 9.25〜9.27 MiB まで減った。

@@ -36,6 +36,9 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
   final transformation = TransformationController();
   final query = Uri.base.queryParameters;
   Ticker? benchmarkTicker;
+  late final snapshotController = query['mode'] == 'snapshot'
+      ? SnapshotController(allowSnapshotting: true)
+      : null;
 
   late final columns = switch (query['tiles']) {
     '384' => 24,
@@ -165,6 +168,7 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
     if (benchmarkTicker != null) startCanvasBenchmark = null;
     benchmarkTicker?.dispose();
     transformation.dispose();
+    snapshotController?.dispose();
     image?.dispose();
     super.dispose();
   }
@@ -188,9 +192,11 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
                 const SizedBox(height: 12),
                 Semantics(
                   button: true,
-                  enabled: !capturing,
+                  enabled: !capturing && snapshotController == null,
                   child: GestureDetector(
-                    onTap: capturing ? null : toggleFreeze,
+                    onTap: capturing || snapshotController != null
+                        ? null
+                        : toggleFreeze,
                     child: ColoredBox(
                       color: const Color(0xffd3e3f6),
                       child: Padding(
@@ -213,36 +219,45 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
               boundaryMargin: const EdgeInsets.all(double.infinity),
               minScale: 0.25,
               maxScale: 4,
-              child: SizedBox.fromSize(
-                size: sceneSize,
-                child: image != null
-                    ? RawImage(image: image, fit: BoxFit.fill)
-                    : GestureDetector(
-                        onTapUp: capturing
-                            ? null
-                            : (event) {
-                                final position = event.localPosition;
-                                final column = (position.dx / cell).floor();
-                                final row = (position.dy / cell).floor();
-                                if (column < 0 ||
-                                    column >= columns ||
-                                    row < 0 ||
-                                    row >= rows)
-                                  return;
-                                setState(
-                                  () => selected = row * columns + column,
-                                );
-                                mark('tile-selected');
-                              },
-                        child: TileScene(columns: columns, selected: selected),
-                      ),
-              ),
+              child: SizedBox.fromSize(size: sceneSize, child: buildScene()),
             ),
           ),
         ],
       ),
     ),
   );
+
+  Widget buildScene() {
+    final frozenImage = image;
+    if (frozenImage != null) {
+      return RawImage(image: frozenImage, fit: BoxFit.fill);
+    }
+
+    final snapshot = snapshotController;
+    final scene = GestureDetector(
+      onTapUp: capturing || snapshot != null
+          ? null
+          : (event) {
+              final position = event.localPosition;
+              final column = (position.dx / cell).floor();
+              final row = (position.dy / cell).floor();
+              if (column < 0 || column >= columns || row < 0 || row >= rows) {
+                return;
+              }
+              setState(() => selected = row * columns + column);
+              mark('tile-selected');
+            },
+      child: TileScene(columns: columns, selected: selected),
+    );
+
+    if (snapshot != null) {
+      return MediaQuery(
+        data: MediaQuery.of(context).copyWith(devicePixelRatio: captureRatio),
+        child: SnapshotWidget(controller: snapshot, child: scene),
+      );
+    }
+    return query['mode'] == 'boundary' ? RepaintBoundary(child: scene) : scene;
+  }
 }
 
 class TileScene extends StatelessWidget {
