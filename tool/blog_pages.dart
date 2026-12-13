@@ -3,6 +3,7 @@ import 'package:jaspr/dom.dart';
 import 'package:jaspr/server.dart';
 
 import 'blog_content.dart';
+import 'blog_og_image.dart';
 
 const _origin = 'https://blog.blendthink.dev';
 const _bio =
@@ -106,7 +107,7 @@ Component homePage(List<BlogArticle> articles) {
                 [],
                 classes: 'author-avatar',
                 attributes: {
-                  'src': '/blendthink-avatar.png',
+                  'src': '/$authorAvatarFile',
                   'width': '192',
                   'height': '192',
                   'alt': '',
@@ -204,8 +205,13 @@ Component _toc(List<Heading> headings) => _node(
   attributes: {'data-toc-links': ''},
 );
 
-Component articlePage(BlogArticle article, String currentYear) {
+Component articlePage(
+  BlogArticle article,
+  String currentYear,
+  String imagePath,
+) {
   final canonical = '$_origin${article.href}';
+  final image = '$_origin$imagePath';
   return _document(
     title: '${article.title} | blendthink',
     description: article.description,
@@ -220,12 +226,29 @@ Component articlePage(BlogArticle article, String currentYear) {
         'og:title': article.title,
         'og:description': article.description,
         'og:url': canonical,
+        'og:image': image,
+        'og:image:type': 'image/png',
+        'og:image:width': '$ogImageWidth',
+        'og:image:height': '$ogImageHeight',
+        'og:image:alt': article.title,
         'article:published_time': article.published,
       }.entries)
         _node(
           'meta',
           [],
           attributes: {'property': entry.key, 'content': entry.value},
+        ),
+      for (final entry in {
+        'twitter:card': 'summary_large_image',
+        'twitter:title': article.title,
+        'twitter:description': article.description,
+        'twitter:image': image,
+        'twitter:image:alt': article.title,
+      }.entries)
+        _node(
+          'meta',
+          [],
+          attributes: {'name': entry.key, 'content': entry.value},
         ),
       _node('link', [], attributes: {'rel': 'canonical', 'href': canonical}),
       for (final script in [...article.scripts, '/article-navigation.js'])

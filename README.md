@@ -12,13 +12,19 @@ Interactive technical blog powered by Flutter and Dart.
 Jaspr でトップと記事の HTML を生成し、D2 の図を SVG に変換します。Flutter Web のデモも同じ公開ディレクトリにまとめます。[記事を開く](http://127.0.0.1:8000/articles/flutter-infinite-canvas-performance/)。
 
 ```sh
-MISE_LOCKED_SCOPES=project mise install --locked d2
+MISE_LOCKED_SCOPES=project mise install --locked d2 resvg
 mise exec -- dart pub get --enforce-lockfile
 site_dir=$(mise exec -- node scripts/build-site.mjs)
 python3 -m http.server 8000 --bind 127.0.0.1 --directory "$site_dir"
 ```
 
 本文や CSS の編集後は `--stage-only` を指定してデモのリリースビルドを再利用できます。
+
+## OGP 画像
+
+各記事のタイトルと公開日から、`tool/blog_og_image.dart` の共通テンプレートで 1200 × 630 px の PNG を生成します。日本語フォントの Noto Sans JP は固定リビジョンと SHA-256 で検証し、`build/fonts/` にキャッシュします。画像が変わると共有メタデータに設定する URL も変わります。
+
+Cloudflare Workers Builds では、本番ブランチを `main`、Build command を `bash scripts/cloudflare-build.sh build`、Deploy command を `bash scripts/cloudflare-build.sh deploy` に設定します。依存関係はスクリプト内で解決するので、ビルド変数 `SKIP_DEPENDENCY_INSTALL` を `true` に設定します。[Cloudflare のビルド設定](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)。
 
 ## 記事を書く
 

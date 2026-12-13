@@ -4,6 +4,7 @@ min_version = "2026.12.6"
 d2 = "0.11.0"
 flutter = "3.50.3"
 node = "24.24.0"
+resvg = "0.51.0"
 
 [tool_alias]
 flutter = "http:flutter"

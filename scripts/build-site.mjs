@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { cp, lstat, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { cp, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,6 +18,8 @@ const demos = [
   {source: 'interactive_map', slug: 'interactive-map'},
 ];
 const bootstrap = '<script src="flutter_bootstrap.js" async></script>';
+const fontUrl = 'https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf';
+const fontSha256 = 'c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f';
 
 async function run(executable, cwd, command) {
   await new Promise((resolve, reject) => {
@@ -32,6 +35,38 @@ async function run(executable, cwd, command) {
   });
 }
 
+async function prepareOgFont() {
+  const fonts = join(buildRoot, 'fonts');
+  const font = join(fonts, 'NotoSansJP.ttf');
+  const cached = await readFile(font).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
+  });
+  const matches = bytes => createHash('sha256').update(bytes).digest('hex') === fontSha256;
+  if (cached && matches(cached)) return font;
+  if (args.includes('--offline')) {
+    throw new Error('OGP font is missing or invalid. Run once without --offline.');
+  }
+  const response = await fetch(fontUrl, {
+    redirect: 'error',
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!response.ok) throw new Error(`OGP font download failed (HTTP ${response.status}).`);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!matches(bytes)) throw new Error('OGP font checksum mismatch.');
+  await mkdir(fonts, {recursive: true});
+  const work = await mkdtemp(join(fonts, '.download-'));
+  try {
+    const temporaryFont = join(work, 'font.ttf');
+    await writeFile(temporaryFont, bytes);
+    await rename(temporaryFont, font);
+  } finally {
+    await rm(work, {recursive: true});
+  }
+  return font;
+}
+
+const ogFont = await prepareOgFont();
 const builds = [];
 await mkdir(demoBuildRoot, {recursive: true});
 for (const {source, slug} of demos) {
@@ -54,7 +89,7 @@ for (const {source, slug} of demos) {
 
 const output = await mkdtemp(join(buildRoot, 'blog-'));
 await cp(join(root, 'site'), output, {recursive: true});
-await run('dart', root, ['run', 'tool/build_blog.dart', output]);
+await run('dart', root, ['run', 'tool/build_blog.dart', output, ogFont]);
 for (const {slug, directory, html} of builds) {
   const target = join(output, 'demos', slug);
   await cp(directory, target, {

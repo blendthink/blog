@@ -3,15 +3,24 @@ import 'dart:io';
 import 'package:jaspr/server.dart';
 
 import 'blog_content.dart';
+import 'blog_og_image.dart';
 import 'blog_pages.dart';
 
 Future<void> main(List<String> arguments) async {
-  if (arguments.length != 1) {
+  if (arguments.length != 2) {
     throw ArgumentError(
-      'Usage: dart run tool/build_blog.dart <output directory>',
+      'Usage: dart run tool/build_blog.dart <output directory> <OGP font file>',
     );
   }
-  final destination = arguments.single;
+  final [destination, fontPath] = arguments;
+  final font = File(fontPath);
+  if (!await font.exists()) {
+    throw ArgumentError('OGP font is missing: $fontPath');
+  }
+  final avatar = Uri.dataFromBytes(
+    await File('site/$authorAvatarFile').readAsBytes(),
+    mimeType: 'image/png',
+  );
   final articles = <BlogArticle>[];
   await for (final entry in Directory('articles').list(followLinks: false)) {
     if (entry is! Directory || !File('${entry.path}/index.md').existsSync()) {
@@ -42,6 +51,15 @@ Future<void> main(List<String> arguments) async {
 
   await writePage('/', homePage(articles));
   for (final article in articles) {
-    await writePage(article.href, articlePage(article, articles.first.year));
+    final image = await writeOgImage(
+      article,
+      Directory('$destination${article.href}'),
+      font,
+      avatar,
+    );
+    await writePage(
+      article.href,
+      articlePage(article, articles.first.year, image),
+    );
   }
 }

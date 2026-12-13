@@ -145,3 +145,36 @@ url = "https://nodejs.org/dist/v24.24.0/node-v24.24.0-darwin-x64.tar.gz"
 [tools.node."platforms.windows-x64"]
 checksum = "sha256:97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc"
 url = "https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip"
+
+[[tools.resvg]]
+version = "0.51.0"
+backend = "aqua:linebender/resvg"
+specifiers = ["0.51.0"]
+unsupported_platforms = [
+    "linux-arm64",
+    "linux-arm64-musl",
+    "windows-x64",
+]
+
+[tools.resvg."platforms.linux-x64"]
+checksum = "sha256:e2a3e1fd663fe4d1bb9569b8080dd86115194a47cdf3462c98bdcb2f1c453bb8"
+checksum_source = "mise-versions"
+url = "https://github.com/linebender/resvg/releases/download/v0.51.0/resvg-linux-x86_64.tar.gz"
+url_api = "https://api.github.com/repos/linebender/resvg/releases/assets/846869903"
+
+[tools.resvg."platforms.linux-x64-musl"]
+checksum = "sha256:e2a3e1fd663fe4d1bb9569b8080dd86115194a47cdf3462c98bdcb2f1c453bb8"
+checksum_source = "mise-versions"
+url = "https://github.com/linebender/resvg/releases/download/v0.51.0/resvg-linux-x86_64.tar.gz"
+url_api = "https://api.github.com/repos/linebender/resvg/releases/assets/846869903"
+
+[tools.resvg."platforms.macos-arm64"]
+checksum = "sha256:6720c6c1cea5ea65297571a49f765183c3074977a9e84554cdc036296c5c7b57"
+url = "https://github.com/linebender/resvg/releases/download/v0.51.0/resvg-macos-aarch64.zip"
+url_api = "https://api.github.com/repos/linebender/resvg/releases/assets/846874036"
+
+[tools.resvg."platforms.macos-x64"]
+checksum = "sha256:7456793302f49bafba1f7438c4e6d23e86c9596d1d3fa017c9b0e6afc4c25b1b"
+checksum_source = "mise-versions"
+url = "https://github.com/linebender/resvg/releases/download/v0.51.0/resvg-macos-x86_64.zip"
+url_api = "https://api.github.com/repos/linebender/resvg/releases/assets/846878009"

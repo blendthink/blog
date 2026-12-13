@@ -4,6 +4,7 @@ import 'package:blog_markdown/blog_markdown.dart';
 import 'package:yaml/yaml.dart';
 
 final slugPattern = RegExp(r'^[a-z][a-z0-9-]*$');
+const authorAvatarFile = 'blendthink-avatar.png';
 
 class BlogArticle {
   BlogArticle({
