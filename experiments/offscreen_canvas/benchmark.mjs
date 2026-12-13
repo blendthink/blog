@@ -6,72 +6,145 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 
-const [chromePath, baseUrl] = process.argv.slice(2);
-if (!chromePath || !baseUrl) {
-  throw new Error('Usage: node benchmark.mjs <Chrome executable> <local HTTP URL>');
+const [chromePath, baseUrl, option] = process.argv.slice(2);
+const measureMemory = option === '--memory';
+if (!chromePath || !baseUrl || (option !== undefined && !measureMemory)) {
+  throw new Error('Usage: node benchmark.mjs <Chrome executable> <local HTTP URL> [--memory]');
 }
 const origin = new URL(baseUrl).origin;
-const profile = await mkdtemp(join(tmpdir(), 'blog-canvas-chrome-'));
-const chrome = spawn(
-  chromePath,
-  [
-    '--headless',
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--disable-background-networking',
-    '--remote-debugging-pipe',
-    `--user-data-dir=${profile}`,
-    'about:blank',
-  ],
-  {stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe']},
-);
-const chromeClosed = once(chrome, 'close');
-let id = 0;
-let buffer = '';
-let sessionId;
-const pending = new Map();
-chrome.stdio[4].setEncoding('utf8');
-chrome.stdio[4].on('data', incoming => {
-  buffer += incoming;
-  for (;;) {
-    const first = buffer.indexOf('\0');
-    if (first === -1) break;
-    const message = JSON.parse(buffer.slice(0, first));
-    buffer = buffer.slice(first + 1);
-    if (message.id) {
-      const request = pending.get(message.id);
-      if (request) {
-        pending.delete(message.id);
-        message.error ? request.reject(Error(JSON.stringify(message.error))) : request.resolve(message.result);
+async function withChrome(run) {
+  const profile = await mkdtemp(join(tmpdir(), 'blog-canvas-chrome-'));
+  const chrome = spawn(
+    chromePath,
+    [
+      '--headless',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-background-networking',
+      '--remote-debugging-pipe',
+      `--user-data-dir=${profile}`,
+      'about:blank',
+    ],
+    {stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe']},
+  );
+  const chromeClosed = once(chrome, 'close');
+  let id = 0;
+  let buffer = '';
+  let sessionId;
+  let traceFinished;
+  const pending = new Map();
+  chrome.stdio[4].setEncoding('utf8');
+  chrome.stdio[4].on('data', incoming => {
+    buffer += incoming;
+    for (;;) {
+      const first = buffer.indexOf('\0');
+      if (first === -1) break;
+      const message = JSON.parse(buffer.slice(0, first));
+      buffer = buffer.slice(first + 1);
+      if (message.method === 'Tracing.tracingComplete') {
+        traceFinished?.(message.params.stream);
+      }
+      if (message.id) {
+        const request = pending.get(message.id);
+        if (request) {
+          pending.delete(message.id);
+          message.error ? request.reject(Error(JSON.stringify(message.error))) : request.resolve(message.result);
+        }
+      }
+      if (message.sessionId === sessionId && message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
+        console.error(message.params.args.map(value => value.value ?? value.description).join(' '));
       }
     }
-    if (message.sessionId === sessionId && message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
-      console.error(message.params.args.map(value => value.value ?? value.description).join(' '));
-    }
-  }
-});
-function call(method, params = {}, useSession = true) {
-  return new Promise((resolveCall, reject) => {
-    const cmd = {id: ++id, method, params, ...(useSession && sessionId ? {sessionId} : {})};
-    const timer = setTimeout(() => { pending.delete(cmd.id); reject(Error(method + ' timed out')); }, 25000);
-    pending.set(cmd.id, {resolve: r => { clearTimeout(timer); resolveCall(r); }, reject: e => { clearTimeout(timer); reject(e); }});
-    chrome.stdio[3].write(JSON.stringify(cmd) + '\0');
   });
-}
-async function evaluate(expression) {
-  const value = await call('Runtime.evaluate', {expression, returnByValue: true});
-  if (value.exceptionDetails) throw Error(JSON.stringify(value.exceptionDetails));
-  return value.result.value;
-}
-async function waitFor(expression, timeout = 20000) {
-  const until = Date.now() + timeout;
-  while (Date.now() < until) {
-    const value = await evaluate(expression).catch(() => false);
-    if (value) return value;
-    await delay(25);
+  function call(method, params = {}, useSession = true) {
+    return new Promise((resolveCall, reject) => {
+      const cmd = {id: ++id, method, params, ...(useSession && sessionId ? {sessionId} : {})};
+      const timer = setTimeout(() => { pending.delete(cmd.id); reject(Error(method + ' timed out')); }, 25000);
+      pending.set(cmd.id, {resolve: r => { clearTimeout(timer); resolveCall(r); }, reject: e => { clearTimeout(timer); reject(e); }});
+      chrome.stdio[3].write(JSON.stringify(cmd) + '\0');
+    });
   }
-  throw Error('Missing ' + expression);
+  async function evaluate(expression, awaitPromise = false) {
+    const value = await call('Runtime.evaluate', {expression, returnByValue: true, awaitPromise});
+    if (value.exceptionDetails) throw Error(JSON.stringify(value.exceptionDetails));
+    return value.result.value;
+  }
+  async function waitFor(expression, timeout = 20000) {
+    const until = Date.now() + timeout;
+    while (Date.now() < until) {
+      const value = await evaluate(expression).catch(() => false);
+      if (value) return value;
+      await delay(25);
+    }
+    throw Error('Missing ' + expression);
+  }
+
+  async function gpuMemory() {
+    const {processInfo} = await call('SystemInfo.getProcessInfo', {}, false);
+    const gpuProcess = processInfo.find(process => process.type.toLowerCase() === 'gpu');
+    assert.ok(gpuProcess, 'Chrome did not report a GPU process');
+
+    await call('Tracing.start', {
+      transferMode: 'ReturnAsStream',
+      traceConfig: {
+        includedCategories: ['disabled-by-default-memory-infra'],
+        memoryDumpConfig: {triggers: []},
+      },
+    }, false);
+
+    const streamReady = new Promise(resolve => { traceFinished = resolve; });
+    let dump;
+    try {
+      dump = await call('Tracing.requestMemoryDump', {levelOfDetail: 'detailed'}, false);
+    } finally {
+      await call('Tracing.end', {}, false);
+    }
+    const stream = await Promise.race([
+      streamReady,
+      delay(25000, undefined, {ref: false}).then(() => {
+        throw new Error('Timed out waiting for the Chrome memory trace');
+      }),
+    ]);
+    traceFinished = undefined;
+    assert.ok(stream, 'Chrome did not return a trace stream');
+    const chunks = [];
+    try {
+      let part;
+      do {
+        part = await call('IO.read', {handle: stream}, false);
+        chunks.push(Buffer.from(part.data, part.base64Encoded ? 'base64' : 'utf8'));
+      } while (!part.eof);
+    } finally {
+      await call('IO.close', {handle: stream}, false);
+    }
+
+    assert.ok(dump.success, 'Chrome could not collect a memory dump');
+    const {traceEvents} = JSON.parse(Buffer.concat(chunks).toString());
+    const gpuTotals = traceEvents
+      .filter(event => event.pid === gpuProcess.id)
+      .map(event => event.args?.dumps?.allocators?.gpu?.attrs?.size)
+      .filter(size => size?.units === 'bytes');
+    assert.equal(gpuTotals.length, 1, 'Expected one GPU process allocation total');
+    const bytes = Number.parseInt(gpuTotals[0].value, 16);
+    assert.ok(Number.isSafeInteger(bytes) && bytes >= 0, 'Invalid GPU allocation size');
+    return {pid: gpuProcess.id, bytes};
+  }
+
+  try {
+    return await run({
+      call,
+      evaluate,
+      waitFor,
+      gpuMemory,
+      setSession: value => { sessionId = value; },
+    });
+  } finally {
+    await call('Browser.close', {}, false).catch(() => {});
+    await chromeClosed;
+    await rm(profile, {recursive:true, force:true});
+  }
 }
+
 const collector = `new Promise((resolve, reject) => {
   const mark = name => performance.getEntriesByName(name, 'mark').at(-1)?.startTime;
   const timestamps = [];
@@ -94,16 +167,79 @@ const collector = `new Promise((resolve, reject) => {
   startCanvasBenchmark();
 })`;
 
-async function metrics() {
+async function metrics(call) {
   const {metrics} = await call('Performance.getMetrics');
-  return Object.fromEntries(metrics.map(({name,value}) => [name,value]));
+  return Object.fromEntries(metrics.map(({name, value}) => [name, value]));
 }
 
-try {
-  const version = await call('Browser.getVersion', {}, false);
-  console.log(JSON.stringify({browser: version.product}));
-  const trials = 3;
-  const counts = [96, 384, 1536, 6144];
+async function measure({call, evaluate, waitFor, gpuMemory, setSession}, condition) {
+  const {tiles, mode, ratio} = condition;
+  const {browserContextId} = await call('Target.createBrowserContext', {}, false);
+  try {
+    const {targetId} = await call('Target.createTarget', {
+      browserContextId, url: 'about:blank',
+    }, false);
+    const {sessionId} = await call('Target.attachToTarget', {
+      targetId, flatten: true,
+    }, false);
+    setSession(sessionId);
+    await call('Page.enable');
+    await call('Runtime.enable');
+    await call('Performance.enable');
+    await call('Emulation.setDeviceMetricsOverride', {
+      width: 1000, height: 720, deviceScaleFactor: 1, mobile: false,
+    });
+    let gpuBefore;
+    if (measureMemory) {
+      await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))', true);
+      gpuBefore = await gpuMemory();
+    }
+    const params = new URLSearchParams({benchmark: '1', tiles, mode});
+    if (ratio !== undefined) params.set('ratio', ratio);
+    const url = `${origin}/?${params}`;
+    await call('Page.navigate', {url});
+    await waitFor(`location.href === ${JSON.stringify(url)} && performance.getEntriesByName('benchmark-ready').length === 1`);
+    await delay(150);
+    const readWasmCapacity = () =>
+      evaluate('globalThis.flutterCanvasKit?.HEAPU8?.buffer.byteLength ?? null');
+    const wasmReadyBytes = measureMemory ? await readWasmCapacity() : null;
+    const before = await metrics(call);
+    const result = await call('Runtime.evaluate', {
+      expression: collector, returnByValue: true, awaitPromise: true,
+    });
+    if (result.exceptionDetails) throw Error(JSON.stringify(result.exceptionDetails));
+    const {frameIntervals, animationFrames} = result.result.value;
+    assert.ok(frameIntervals.length >= 20 && frameIntervals.every(value => value > 0));
+    const after = await metrics(call);
+    const capture = mode === 'frozen'
+      ? await evaluate("performance.getEntriesByName('capture-complete')[0].startTime - performance.getEntriesByName('capture-requested')[0].startTime")
+      : null;
+    await call('HeapProfiler.collectGarbage');
+    const {JSHeapUsedSize: heapBytes} = await metrics(call);
+    assert.ok(heapBytes > 0);
+    const taskMsPerFrame = (after.TaskDuration - before.TaskDuration) * 1000 / animationFrames;
+    const sample = {...condition, frameIntervals, taskMsPerFrame, capture, heapBytes};
+    if (measureMemory) {
+      const wasmAfterBytes = await readWasmCapacity();
+      const gpuAfter = await gpuMemory();
+      assert.ok(wasmReadyBytes > 0 && wasmAfterBytes > 0, 'CanvasKit heap is unavailable');
+      assert.equal(gpuAfter.pid, gpuBefore.pid, 'GPU process changed during the trial');
+      sample.memory = {
+        wasmReadyBytes,
+        wasmAfterBytes,
+        chromeGpuBlankBytes: gpuBefore.bytes,
+        chromeGpuAfterBytes: gpuAfter.bytes,
+      };
+    }
+    console.log(JSON.stringify(sample));
+  } finally {
+    await call('Target.disposeBrowserContext', {browserContextId}, false);
+    setSession(undefined);
+  }
+}
+
+function* conditions() {
+  const counts = measureMemory ? [6144] : [96, 384, 1536, 6144];
   const cases = [
     {mode: 'live'},
     {mode: 'frozen', ratio: 1},
@@ -114,57 +250,39 @@ try {
     {mode: 'frozen', ratio: 3},
     {mode: 'snapshot', ratio: 3},
   ];
-  for (let trial = 0; trial < trials; trial++) {
+  for (let trial = 0; trial < 3; trial++) {
     for (const tiles of (trial % 2 ? [...counts].reverse() : counts)) {
       const offset = trial * 3 % cases.length;
       const orderedCases = cases.slice(offset).concat(cases.slice(0, offset));
-      for (const {mode, ratio} of orderedCases) {
-        const {browserContextId} = await call('Target.createBrowserContext', {}, false);
-        try {
-          const {targetId} = await call('Target.createTarget', {
-            browserContextId, url: 'about:blank',
-          }, false);
-          ({sessionId} = await call('Target.attachToTarget', {
-            targetId, flatten: true,
-          }, false));
-          await call('Page.enable');
-          await call('Runtime.enable');
-          await call('Performance.enable');
-          await call('Emulation.setDeviceMetricsOverride', {
-            width: 1000, height: 720, deviceScaleFactor: 1, mobile: false,
-          });
-          const params = new URLSearchParams({benchmark: '1', tiles, mode});
-          if (ratio !== undefined) params.set('ratio', ratio);
-          const url = `${origin}/?${params}`;
-          await call('Page.navigate', {url});
-          await waitFor(`location.href === ${JSON.stringify(url)} && performance.getEntriesByName('benchmark-ready').length === 1`);
-          await delay(150);
-          const before = await metrics();
-          const result = await call('Runtime.evaluate', {
-            expression: collector, returnByValue: true, awaitPromise: true,
-          });
-          if (result.exceptionDetails) throw Error(JSON.stringify(result.exceptionDetails));
-          const {frameIntervals, animationFrames} = result.result.value;
-          assert.ok(frameIntervals.length >= 20 && frameIntervals.every(value => value > 0));
-          const after = await metrics();
-          const capture = mode === 'frozen'
-            ? await evaluate("performance.getEntriesByName('capture-complete')[0].startTime - performance.getEntriesByName('capture-requested')[0].startTime")
-            : null;
-          await call('HeapProfiler.collectGarbage');
-          const {JSHeapUsedSize: heapBytes} = await metrics();
-          assert.ok(heapBytes > 0);
-          const taskMsPerFrame = (after.TaskDuration - before.TaskDuration) * 1000
-            / animationFrames;
-          console.log(JSON.stringify({trial,tiles,mode,ratio,frameIntervals,taskMsPerFrame,capture,heapBytes}));
-        } finally {
-          await call('Target.disposeBrowserContext', {browserContextId}, false);
-          sessionId = undefined;
-        }
+      for (const renderCase of orderedCases) {
+        yield {trial, tiles, ...renderCase};
       }
     }
   }
-} finally {
-  await call('Browser.close', {}, false).catch(() => {});
-  await chromeClosed;
-  await rm(profile, {recursive:true, force:true});
+}
+
+async function printBrowser(call) {
+  const version = await call('Browser.getVersion', {}, false);
+  let renderer;
+  if (measureMemory) {
+    const {gpu} = await call('SystemInfo.getInfo', {}, false);
+    renderer = gpu.auxAttributes?.glRenderer;
+  }
+  console.log(JSON.stringify({browser: version.product, renderer}));
+}
+
+if (measureMemory) {
+  for (const condition of conditions()) {
+    await withChrome(async chrome => {
+      if (condition.trial === 0 && condition.mode === 'live') await printBrowser(chrome.call);
+      await measure(chrome, condition);
+    });
+  }
+} else {
+  await withChrome(async chrome => {
+    await printBrowser(chrome.call);
+    for (const condition of conditions()) {
+      await measure(chrome, condition);
+    }
+  });
 }

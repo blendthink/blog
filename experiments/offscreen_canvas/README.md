@@ -83,3 +83,29 @@ Apple M2、macOS 27.2.1、Flutter 3.50.3、JS リリース版（CanvasKit、`--n
 | 6,144 | 独立凍結 3× | 16.7 / 16.7 | 0/358 | 2.30 | 9.27 | 78.2 |
 
 約 60 Hz の計測環境で、全条件のフレーム間隔の p95 は 16.7〜16.8 ms だった。6,144 タイルではメインスレッドの処理が Widget の 13.43 ms/フレームから RepaintBoundary で 5.67 ms/フレーム、SnapshotWidget と独立凍結では 1.82〜2.52 ms/フレームに減った。SnapshotWidget の JS ヒープは Widget に近い 17.44〜17.46 MiB で、独立凍結では 9.25〜9.27 MiB まで減った。
+
+## GPU と CanvasKit の Wasm メモリの計測
+
+上と同じ Chrome・ビルド・DPR・パンとズームで、6,144 タイルの 8 条件を各 3 回計測する。GPU プロセスを試行間で共有しないように、各試行で Chrome とプロファイルを新規に起動する。
+
+```sh
+node benchmark.mjs "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" http://127.0.0.1:8000/ --memory
+```
+
+- **GPU** は Chrome DevTools Protocol の詳細メモリダンプから、GPU プロセスの `gpu` の `size` を取る。1,000 × 720 の同じタブの空ページを基準に、パン・ズームと GC が終わった直後の値との差を集計する。Apple M2 の ANGLE Metal バックエンドで取得した。値には Chrome の合成用サーフェスや共有リソースなども含まれる。 [Chrome の GPU メモリトレース](https://chromium.googlesource.com/chromium/src/+/main/docs/memory-infra/probe-gpu.md) · [Tracing API](https://chromedevtools.github.io/devtools-protocol/tot/Tracing/)
+- **Wasm** は計測ページの `flutterCanvasKit.HEAPU8.buffer.byteLength` から、シーン準備後とパン・ズーム後の線形メモリ容量を取る。CanvasKit のアロケーター内で使用中のバイト数や OS 上の常駐量との区別が必要。 [Emscripten の HEAPU8](https://emscripten.org/docs/api_reference/preamble.js.html) · [WebAssembly.Memory.buffer](https://developer.mozilla.org/en-US/docs/WebAssembly/Reference/JavaScript_interface/Memory/buffer)
+
+| 描画方式 | GPU プロセスの計測値の中央値 (MiB) | 空ページとの差 (MiB、中央値［範囲］) | Wasm 容量 (MiB) |
+| --- | ---: | ---: | ---: |
+| Widget | 81.9 | 30.4 ［29.1〜31.2］ | 32 |
+| RepaintBoundary | 82.1 | 29.0 ［28.9〜31.1］ | 32 |
+| SnapshotWidget 1× | 85.3 | 32.2 ［31.1〜40.1］ | 32 |
+| SnapshotWidget 2× | 108.2 | 55.2 ［55.0〜60.5］ | 32 |
+| SnapshotWidget 3× | 151.3 | 98.6 ［91.4〜100.5］ | 32 |
+| 独立凍結 1× | 88.8 | 36.3 ［30.7〜37.8］ | 32 |
+| 独立凍結 2× | 113.7 | 60.7 ［60.7〜60.8］ | 32 |
+| 独立凍結 3× | 150.2 | 97.1 ［97.0〜101.3］ | 32 |
+
+画像を使う 2 方式では、画像のピクセル比を上げると GPU プロセスの計測値が増えた。空ページとの差は 1× で 32.2〜36.3 MiB、3× で 97.1〜98.6 MiB（各方式の中央値）。CanvasKit の Wasm 線形メモリ容量は全 24 試行の計測前後で 32 MiB だった。
+
+対照実験として、別の試行で 16 MiB 相当の WebGL テクスチャを追加すると、Chrome の GPU プロセスの計測値は 27.8 MiB 増えた。また、CanvasKit の `Malloc` で線形メモリ容量が 32 MiB から 64 MiB に拡張され、`Free` の後も 64 MiB だった。前者は Chrome 全体のリソースの変化を含み、後者はアロケーターの空き領域も含む。
