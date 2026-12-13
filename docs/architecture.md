@@ -51,6 +51,7 @@ await controller.freeze(() async {
 | `demos/infinite_canvas/` | タイルの編集と凍結を試せる無限キャンバス |
 | `demos/card_table/` | 待機札の凍結と、解凍した札のドラッグを試せるカードテーブル |
 | `demos/document_editor/` | ページの凍結と、カーソル位置を保った編集再開を試せるエディター |
+| `demos/interactive_map/` | 凍結した地図のパン・ズームとマーカーの解凍を試せる案内図 |
 | `packages/freeze_frame/` | デモ領域を画像に切り替える共通 API |
 
 公開候補はビルド成果物を Cloudflare Workers Static Assets に渡す構成。GitHub Actions ではローカルと同じビルドを実行し、成果物だけを公開対象とする。採用前に記事 URL の直接アクセス、再読み込み、未知のパスの 404、Wasm の MIME タイプ、圧縮・キャッシュ、デモの起動を確認する。 [Cloudflare CLI のビルドとデプロイ](https://developers.cloudflare.com/cf/projects/) · [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/)
