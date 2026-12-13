@@ -4,10 +4,13 @@ const play = comparison.querySelector('[data-video-play]');
 const scrubber = comparison.querySelector('input[type=range]');
 const status = comparison.querySelector('[data-video-status]');
 const marker = comparison.querySelector('[data-video-marker]');
+const loadTimeoutMs = 25000;
+const playbackTimeoutMs = 8000;
 let loading = false;
 let videoUrl;
 
 comparison.querySelector('.video-controls').hidden = false;
+video.muted = true;
 
 function seek(time) {
   if (!Number.isFinite(video.duration)) return;
@@ -15,58 +18,86 @@ function seek(time) {
   scrubber.value = video.currentTime;
 }
 
-function setVideoSource(url) {
+function setVideoSource(url, signal) {
   return new Promise((resolve, reject) => {
-    const listener = new AbortController();
-    const options = { signal: listener.signal };
-    video.addEventListener('loadedmetadata', () => {
-      listener.abort();
-      resolve();
-    }, options);
-    video.addEventListener('error', () => {
-      listener.abort();
-      reject(video.error);
-    }, options);
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const options = { signal, once: true };
+    video.addEventListener('loadedmetadata', resolve, options);
+    video.addEventListener('error', () => reject(video.error), options);
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
     video.src = url;
+    video.load();
   });
+}
+
+function hasMetadata() {
+  return video.readyState >= HTMLMediaElement.HAVE_METADATA && !video.error;
 }
 
 async function loadVideo() {
   if (loading) return false;
-  if (video.readyState >= HTMLMediaElement.HAVE_METADATA && !video.error) return true;
+  if (hasMetadata()) return true;
 
   loading = true;
+  const request = new AbortController();
+  const timeout = setTimeout(() => request.abort(), loadTimeoutMs);
   status.textContent = '比較映像を読み込んでいます。';
   try {
-    const response = await fetch(video.dataset.src);
+    const response = await fetch(video.dataset.src, { signal: request.signal });
     if (!response.ok) throw new Error('Could not fetch the comparison video.');
+    const blob = await response.blob();
     if (videoUrl) URL.revokeObjectURL(videoUrl);
-    videoUrl = URL.createObjectURL(await response.blob());
-    await setVideoSource(videoUrl);
+    videoUrl = URL.createObjectURL(blob);
+    await setVideoSource(videoUrl, request.signal);
     status.textContent = '';
     return true;
   } catch {
+    request.abort();
     video.removeAttribute('src');
     video.load();
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    videoUrl = undefined;
     scrubber.disabled = true;
     status.textContent = '比較映像を読み込めませんでした。もう一度試せます。';
     return false;
   } finally {
+    clearTimeout(timeout);
+    request.abort();
     loading = false;
   }
 }
 
-play.addEventListener('click', async () => {
-  if (!video.paused) {
-    video.pause();
-    return;
-  }
-  if (!await loadVideo()) return;
+async function playVideo() {
   if (video.ended) seek(0);
+  const timeout = setTimeout(() => {
+    video.pause();
+    status.textContent = '再生を開始できませんでした。もう一度お試しください。';
+  }, playbackTimeoutMs);
   try {
     await video.play();
-  } catch {
-    status.textContent = '再生できませんでした。もう一度お試しください。';
+  } catch (error) {
+    if (error.name === 'NotAllowedError') {
+      status.textContent = '映像の準備ができました。再生ボタンをもう一度押してください。';
+    } else if (error.name !== 'AbortError') {
+      status.textContent = '再生できませんでした。もう一度お試しください。';
+    }
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+play.addEventListener('click', () => {
+  if (!video.paused) {
+    video.pause();
+  } else if (hasMetadata()) {
+    void playVideo();
+  } else {
+    void loadVideo().then(ready => {
+      if (ready) return playVideo();
+    });
   }
 });
 
