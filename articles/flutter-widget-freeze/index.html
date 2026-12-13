@@ -46,7 +46,13 @@
         <div class="article-body">
           <section id="introduction">
             <h2>はじめに</h2>
-            <p>Figma のように、キャンバスを自由に移動したり拡大縮小したりしながら、その場で要素を編集できるアプリを Flutter で作るとしたら、どう実装するのが良いのでしょうか？</p>
+            <p>Figma Design は、Web サイトやアプリの画面を、複数人で同じキャンバス上に作れるデザインツールです。全体を引いて見渡し、気になった要素にズームしてその場で編集できます。付箋を並べてアイデアを整理するなら、同じ Figma のホワイトボードツール FigJam が近い例です。</p>
+            <p class="references"><a href="https://www.figma.com/design/">Figma Design の紹介</a> · <a href="https://help.figma.com/hc/en-us/articles/1500004414322-Sticky-notes-in-FigJam">FigJam で付箋を使う</a></p>
+            <p>Flutter で同じように、ボード全体を見渡してから一つの要素に寄って編集できるアプリを作るとしたら、どう実装するのが良いのでしょうか？</p>
+            <figure class="article-photo">
+              <img src="./canvas-overview.jpg" width="704" height="408" decoding="async" alt="ズームアウトした Flutter デモに、色とりどりの付箋が画面いっぱいに並んでいる">
+              <figcaption>この記事で作った Flutter の付箋ボード。引いて全体を見渡し、気になった付箋を選んで編集できます。</figcaption>
+            </figure>
             <p>まず思いついたのは、付箋を一枚ずつ Widget で作り、画面に入った付箋だけを表示する方法です。ただ、ズームアウトして全体を見渡すときは、多くの付箋が一度に画面に入ります。付箋が増えても、探している途中で操作が引っかからないようにしたいところです。</p>
             <p>今回は、付箋の見た目を画像にして使い回し、編集するときにその付箋だけ Widget に戻す方法を試してみました。この記事では、画像に切り替えることを「凍結」、Widget に戻すことを「解凍」と呼びます。</p>
             <p>Flutter Web で作った付箋ボードを使って、<strong>凍結するとどの処理が減るのか、解凍した付箋をどのように編集できるのか</strong>を確かめます。最後に、画像を作る時間も踏まえて、どういうときに使えそうかを考えます。</p>
@@ -59,7 +65,15 @@
               <li><strong>A</strong> は、画面内の付箋をすべて Widget で表示します。</li>
               <li><strong>B</strong> は、選択中の一枚を Widget で、残りを描画済みの画像で表示します。</li>
             </ul>
-            <p>B の画像は、A と同じ付箋データから作ります。付箋の Widget を画面に表示するツリーとは別の場所で描き、<code>RenderRepaintBoundary.toImage()</code> で <code>ui.Image</code> に変換します。できた画像を <code>RawImage</code> で表示します。付箋の位置やタップを扱う枠は、どちらの方式でも共通です。</p>
+            <figure class="article-diagram">
+              <figcaption>B では、付箋の中身を画像に差し替えます</figcaption>
+              <ol class="diagram-flow">
+                <li><strong>画面外で描く</strong><span>付箋の文字と色から Widget を組み立てる</span></li>
+                <li><strong>画像を作る</strong><span><code>toImage()</code> で <code>ui.Image</code> を取り出す</span></li>
+                <li><strong>画像を表示する</strong><span><code>RawImage</code> を元の付箋の枠に入れる</span></li>
+              </ol>
+              <p>付箋の位置やタップを扱う枠は両方式で共通です。<a href="#pipeline">画面外で描くコードを見る</a></p>
+            </figure>
             <p>それぞれ同じ経路を通ると、どんな違いが出るのでしょうか。全体を見渡すために、付箋が小さくなっていくところを見てみてください。</p>
             <figure class="video-comparison" data-video-comparison>
               <figcaption>
@@ -84,19 +98,31 @@
                   </label>
                   <button type="button" data-video-marker data-time="0.983" disabled>0.98 秒の印へ移動</button>
                 </div>
-                <p class="video-note">印の付近では、同じカメラ区間を進むのに A で 33.5 ms、B で 16.7 ms かかりました。Flutter のフレームコールバック間隔を使った値です。</p>
+                <p class="video-note">印は、A の更新間隔が長くなった場面に付けています。</p>
                 <p class="video-note"><a href="./canvas-comparison.mp4">映像ファイルを開く</a></p>
               </div>
               <p class="video-note" role="status" data-video-status></p>
+            </figure>
+            <figure class="article-diagram" id="timing">
+              <figcaption>B が先に終わった理由</figcaption>
+              <p>この比較では、画面を更新するたびにカメラを次の地点に進めます。A も B も、同じ 91 地点を通ります。</p>
+              <p class="camera-route"><span>開始</span><span aria-hidden="true">→</span><span>次の地点</span><span aria-hidden="true">→</span><span>…</span><span aria-hidden="true">→</span><span>91 地点目</span></p>
+              <p class="timing-label">印の付近で、同じ一区間を進むまでにかかった時間</p>
+              <dl class="timing-bars">
+                <div><dt>A</dt><dd><span class="timing-track" aria-hidden="true"><span class="timing-bar"></span></span><strong>33.5 ms</strong></dd></div>
+                <div><dt>B</dt><dd><span class="timing-track" aria-hidden="true"><span class="timing-bar timing-bar-short"></span></span><strong>16.7 ms</strong></dd></div>
+              </dl>
+              <p>このように A で次の地点までの待ち時間が長いところが重なり、全体では <strong>A が約 1.88 秒、B が約 1.50 秒</strong>で終わりました。映像は開始をそろえ、先に終わった B は最後の位置を映し続けています。</p>
+              <p class="references">棒の長さは Flutter のフレームコールバック間隔です。<a href="https://github.com/blendthink/blog/tree/main/experiments/offscreen_canvas#記事の無限キャンバスの比較映像">収録条件と計測方法</a></p>
             </figure>
           </section>
 
           <section id="why">
             <h2>なぜ差が出たのか</h2>
-            <p>映像では B が先に動き終わりました。どちらも同じ付箋を表示しているのに、なぜ差が出るのでしょうか。</p>
+            <p>同じ地点まで進む間に、B では Flutter のどんな仕事が減ったのでしょうか。</p>
             <h3>付箋が画面に出るまで</h3>
             <p>まず、Flutter が <code>Text</code> や <code>Row</code> などで作った付箋を表示するときの流れを見てみます。</p>
-            <ol>
+            <ol class="diagram-flow drawing-flow">
               <li><strong>build</strong> で Widget の宣言に対応する <code>Element</code> のツリーを作るか、既存のツリーを更新します。</li>
               <li><strong>layout</strong> で、描画を担当する <code>RenderObject</code> が、文字やタグの大きさと配置を決めます。</li>
               <li><strong>paint</strong> で、文字や背景などを描くための命令を記録します。</li>
@@ -108,14 +134,16 @@
               <div><dt>A　すべて Widget</dt><dd>画面に入った付箋は、文字やタグを含むツリーを組み立てて表示します。Flutter がすでにあるツリーを再利用できるところでは、そのまま使います。</dd></div>
               <div><dt>B　一枚以外は画像</dt><dd>凍結した付箋の中身は <code>RawImage</code> 一つです。付箋が画面に入っても、文字やタグのツリーを組み立てたり描いたりする処理は、画像を作ったときの一度で済みます。</dd></div>
             </dl>
-            <h3>映像が先に終わった理由</h3>
-            <p>今回の比較では、フレームごとにカメラを一歩進め、両方で同じ 91 点を通ります。一歩進むのに時間がかかった分だけ、経路を終える時刻も遅くなります。この収録では A が約 1.88 秒、B が約 1.50 秒でした。開始時刻をそろえて再生しているので、先に終わった B は最後の位置で止まって見えます。</p>
-            <p class="references"><a href="https://github.com/blendthink/blog/tree/main/experiments/offscreen_canvas#記事の無限キャンバスの比較映像">映像の収録条件と計測方法</a></p>
+            <p>ボードを引いて一度に多くの付箋が表示されると、この違いが処理時間に表れやすくなります。<a href="#timing">映像の所要時間を比べた図に戻る</a></p>
           </section>
 
           <section id="demos">
             <h2>付箋を選んで編集する</h2>
             <p>ボードを見渡せたので、今度は付箋を一枚選んで名前を変えてみましょう。</p>
+            <figure class="article-photo">
+              <img src="./canvas-editing.jpg" width="842" height="328" loading="lazy" decoding="async" alt="右側に選択中の付箋のタイトル欄があり、ボードには編集後の「配色メモレビュー済み」が表示されている">
+              <figcaption>選んだ付箋が枠線で強調され、編集欄にそのタイトルが表示されます。書き換えてから別の付箋を選ぶと、変更後の見た目で画像を作り直します。</figcaption>
+            </figure>
             <section class="demo" data-demo="infinite-canvas" aria-labelledby="canvas-title">
               <h3 id="canvas-title">無限キャンバス</h3>
               <ol class="demo-steps">
