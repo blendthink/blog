@@ -239,7 +239,7 @@ async function measure({call, evaluate, waitFor, gpuMemory, setSession}, conditi
 }
 
 function* conditions() {
-  const counts = measureMemory ? [6144] : [96, 384, 1536, 6144];
+  const counts = [96, 384, 1536, 6144];
   const cases = [
     {mode: 'live'},
     {mode: 'frozen', ratio: 1},
@@ -272,9 +272,9 @@ async function printBrowser(call) {
 }
 
 if (measureMemory) {
-  for (const condition of conditions()) {
+  for (const [index, condition] of [...conditions()].entries()) {
     await withChrome(async chrome => {
-      if (condition.trial === 0 && condition.mode === 'live') await printBrowser(chrome.call);
+      if (index === 0) await printBrowser(chrome.call);
       await measure(chrome, condition);
     });
   }

@@ -86,7 +86,7 @@ Apple M2、macOS 27.2.1、Flutter 3.50.3、JS リリース版（CanvasKit、`--n
 
 ## GPU と CanvasKit の Wasm メモリの計測
 
-上と同じ Chrome・ビルド・DPR・パンとズームで、6,144 タイルの 8 条件を各 3 回計測する。GPU プロセスを試行間で共有しないように、各試行で Chrome とプロファイルを新規に起動する。
+上と同じ Chrome・ビルド・DPR・パンとズームで、96・384・1,536・6,144 タイルのそれぞれで、Widget、RepaintBoundary、SnapshotWidget 1×・2×・3×、独立凍結 1×・2×・3×を各 3 回計測する。GPU プロセスを試行間で共有しないように、各試行で Chrome とプロファイルを新規に起動する。
 
 ```sh
 node benchmark.mjs "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" http://127.0.0.1:8000/ --memory
@@ -95,17 +95,43 @@ node benchmark.mjs "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome
 - **GPU** は Chrome DevTools Protocol の詳細メモリダンプから、GPU プロセスの `gpu` の `size` を取る。1,000 × 720 の同じタブの空ページを基準に、パン・ズームと GC が終わった直後の値との差を集計する。Apple M2 の ANGLE Metal バックエンドで取得した。値には Chrome の合成用サーフェスや共有リソースなども含まれる。 [Chrome の GPU メモリトレース](https://chromium.googlesource.com/chromium/src/+/main/docs/memory-infra/probe-gpu.md) · [Tracing API](https://chromedevtools.github.io/devtools-protocol/tot/Tracing/)
 - **Wasm** は計測ページの `flutterCanvasKit.HEAPU8.buffer.byteLength` から、シーン準備後とパン・ズーム後の線形メモリ容量を取る。CanvasKit のアロケーター内で使用中のバイト数や OS 上の常駐量との区別が必要。 [Emscripten の HEAPU8](https://emscripten.org/docs/api_reference/preamble.js.html) · [WebAssembly.Memory.buffer](https://developer.mozilla.org/en-US/docs/WebAssembly/Reference/JavaScript_interface/Memory/buffer)
 
-| 描画方式 | GPU プロセスの計測値の中央値 (MiB) | 空ページとの差 (MiB、中央値［範囲］) | Wasm 容量 (MiB) |
-| --- | ---: | ---: | ---: |
-| Widget | 81.9 | 30.4 ［29.1〜31.2］ | 32 |
-| RepaintBoundary | 82.1 | 29.0 ［28.9〜31.1］ | 32 |
-| SnapshotWidget 1× | 85.3 | 32.2 ［31.1〜40.1］ | 32 |
-| SnapshotWidget 2× | 108.2 | 55.2 ［55.0〜60.5］ | 32 |
-| SnapshotWidget 3× | 151.3 | 98.6 ［91.4〜100.5］ | 32 |
-| 独立凍結 1× | 88.8 | 36.3 ［30.7〜37.8］ | 32 |
-| 独立凍結 2× | 113.7 | 60.7 ［60.7〜60.8］ | 32 |
-| 独立凍結 3× | 150.2 | 97.1 ［97.0〜101.3］ | 32 |
+| タイル数 | 描画方式 | GPU プロセスの計測値の中央値 (MiB) | 空ページとの差 (MiB、中央値［範囲］) | Wasm 容量 準備後 → 操作後 (MiB) |
+| ---: | --- | ---: | ---: | ---: |
+| 96 | Widget | 75.0 | 22.0 ［21.8〜27.6］ | 32 → 32 |
+| 96 | RepaintBoundary | 80.7 | 27.4 ［23.9〜29.1］ | 32 → 32 |
+| 96 | SnapshotWidget 1× | 86.8 | 35.7 ［31.6〜35.7］ | 32 → 32 |
+| 96 | SnapshotWidget 2× | 107.9 | 57.1 ［54.8〜60.6］ | 32 → 32 |
+| 96 | SnapshotWidget 3× | 149.5 | 96.3 ［90.9〜96.4］ | 32 → 32 |
+| 96 | 独立凍結 1× | 83.2 | 30.2 ［30.1〜35.6］ | 32 → 32 |
+| 96 | 独立凍結 2× | 107.9 | 54.8 ［53.3〜60.5］ | 32 → 32 |
+| 96 | 独立凍結 3× | 149.4 | 97.7 ［90.9〜98.2］ | 32 → 32 |
+| 384 | Widget | 80.4 | 27.5 ［20.0〜29.7］ | 32 → 32 |
+| 384 | RepaintBoundary | 80.5 | 27.6 ［21.9〜27.6］ | 32 → 32 |
+| 384 | SnapshotWidget 1× | 88.9 | 35.9 ［32.5〜37.3］ | 32 → 32 |
+| 384 | SnapshotWidget 2× | 107.9 | 54.8 ［54.8〜60.5］ | 32 → 32 |
+| 384 | SnapshotWidget 3× | 145.9 | 93.2 ［90.9〜96.6］ | 32 → 32 |
+| 384 | 独立凍結 1× | 83.2 | 30.6 ［30.2〜38.0］ | 32 → 32 |
+| 384 | 独立凍結 2× | 113.3 | 61.9 ［56.3〜62.7］ | 32 → 32 |
+| 384 | 独立凍結 3× | 148.9 | 96.3 ［91.0〜97.9］ | 32 → 32 |
+| 1,536 | Widget | 80.9 | 28.1 ［27.8〜29.8］ | 32 → 32 |
+| 1,536 | RepaintBoundary | 82.4 | 29.5 ［23.9〜31.9］ | 32 → 32 |
+| 1,536 | SnapshotWidget 1× | 84.6 | 33.7 ［30.2〜36.0］ | 32 → 32 |
+| 1,536 | SnapshotWidget 2× | 113.5 | 60.5 ［55.2〜63.9］ | 32 → 32 |
+| 1,536 | SnapshotWidget 3× | 149.6 | 96.3 ［94.8〜96.6］ | 32 → 32 |
+| 1,536 | 独立凍結 1× | 89.0 | 36.0 ［30.3〜36.0］ | 32 → 32 |
+| 1,536 | 独立凍結 2× | 109.4 | 58.8 ［54.9〜60.4］ | 32 → 32 |
+| 1,536 | 独立凍結 3× | 149.7 | 96.7 ［91.0〜98.1］ | 32 → 32 |
+| 6,144 | Widget | 82.1 | 29.0 ［29.0〜30.3］ | 32 → 32 |
+| 6,144 | RepaintBoundary | 82.1 | 29.1 ［28.8〜31.4］ | 32 → 32 |
+| 6,144 | SnapshotWidget 1× | 89.4 | 36.8 ［36.2〜37.7］ | 32 → 32 |
+| 6,144 | SnapshotWidget 2× | 109.7 | 56.6 ［55.1〜64.1］ | 32 → 32 |
+| 6,144 | SnapshotWidget 3× | 150.0 | 94.8 ［92.8〜96.8］ | 32 → 32 |
+| 6,144 | 独立凍結 1× | 89.5 | 36.3 ［36.3〜37.9］ | 32 → 32 |
+| 6,144 | 独立凍結 2× | 113.6 | 60.7 ［54.9〜60.8］ | 32 → 32 |
+| 6,144 | 独立凍結 3× | 146.0 | 93.0 ［91.3〜98.6］ | 32 → 32 |
 
-画像を使う 2 方式では、画像のピクセル比を上げると GPU プロセスの計測値が増えた。空ページとの差は 1× で 32.2〜36.3 MiB、3× で 97.1〜98.6 MiB（各方式の中央値）。CanvasKit の Wasm 線形メモリ容量は全 24 試行の計測前後で 32 MiB だった。
+96 試行のすべてで、CanvasKit の Wasm 線形メモリ容量はシーン準備後・操作後ともに 32 MiB だった。
+
+空ページとの差の中央値は、Widget で 22.0〜29.0 MiB、RepaintBoundary で 27.4〜29.5 MiB。SnapshotWidget と独立凍結では、タイル数と描画方式をまたいで 1× が 30.2〜36.8 MiB、2× が 54.8〜61.9 MiB、3× が 93.0〜97.7 MiB だった。キャンバスの論理サイズを固定した今回の計測では、タイル数より画像のピクセル比による差が大きかった。
 
 対照実験として、別の試行で 16 MiB 相当の WebGL テクスチャを追加すると、Chrome の GPU プロセスの計測値は 27.8 MiB 増えた。また、CanvasKit の `Malloc` で線形メモリ容量が 32 MiB から 64 MiB に拡張され、`Free` の後も 64 MiB だった。前者は Chrome 全体のリソースの変化を含み、後者はアロケーターの空き領域も含む。
