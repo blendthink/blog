@@ -1,6 +1,8 @@
 import 'dart:js_interop';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'capture.dart';
@@ -8,10 +10,10 @@ import 'capture.dart';
 @JS('performance.mark')
 external void mark(String name);
 
-const columns = 12;
-const rows = 8;
-const cell = 48.0;
-const sceneSize = Size(columns * cell, rows * cell);
+@JS('globalThis.startCanvasBenchmark')
+external set startCanvasBenchmark(JSFunction? callback);
+
+const sceneSize = Size(576, 384);
 
 void main() {
   runApp(
@@ -31,10 +33,81 @@ class CanvasExperiment extends StatefulWidget {
 }
 
 class _CanvasExperimentState extends State<CanvasExperiment> {
+  final transformation = TransformationController();
+  final query = Uri.base.queryParameters;
+  Ticker? benchmarkTicker;
+
+  late final columns = switch (query['tiles']) {
+    '384' => 24,
+    '1536' => 48,
+    '6144' => 96,
+    _ => 12,
+  };
+  late final rows = columns * 2 ~/ 3;
+  late final cell = sceneSize.width / columns;
+  double get captureRatio => switch (query['ratio']) {
+    '1' => 1.0,
+    '2' => 2.0,
+    '3' => 3.0,
+    _ => MediaQuery.devicePixelRatioOf(context),
+  };
+
   int? selected;
   ui.Image? image;
   bool capturing = false;
   String status = 'Widget を表示中';
+
+  @override
+  void initState() {
+    super.initState();
+    if (query['benchmark'] == '1') {
+      WidgetsBinding.instance.addPostFrameCallback((_) => prepareBenchmark());
+    }
+  }
+
+  Future<void> prepareBenchmark() async {
+    if (!mounted) return;
+    if (query['mode'] == 'frozen') {
+      await toggleFreeze();
+      if (!mounted || image == null) return;
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+    }
+    benchmarkTicker = Ticker(animateBenchmark);
+    startCanvasBenchmark = runBenchmark.toJS;
+    mark('benchmark-ready');
+  }
+
+  void runBenchmark() {
+    final ticker = benchmarkTicker;
+    if (ticker == null || ticker.isActive) return;
+    ticker.start();
+  }
+
+  bool recording = false;
+
+  void animateBenchmark(Duration elapsed) {
+    final seconds = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+    if (seconds >= 3) {
+      benchmarkTicker!.stop();
+      recording = false;
+      mark('benchmark-end');
+      return;
+    }
+
+    final angle = seconds * math.pi * 2;
+    final scale = 1.0 + 0.25 * math.sin(angle);
+    transformation.value = Matrix4.diagonal3Values(scale, scale, 1)
+      ..setTranslationRaw(
+        36 + 32 * math.sin(angle),
+        24 + 20 * math.cos(angle),
+        0,
+      );
+    if (seconds >= 1 && !recording) {
+      recording = true;
+      mark('benchmark-start');
+    }
+  }
 
   Future<void> toggleFreeze() async {
     if (capturing) return;
@@ -61,10 +134,10 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
       final snapshot = await captureWidget(
         Directionality(
           textDirection: Directionality.of(context),
-          child: TileScene(selected: selected),
+          child: TileScene(columns: columns, selected: selected),
         ),
         sceneSize,
-        MediaQuery.devicePixelRatioOf(context),
+        captureRatio,
       );
       if (!mounted) {
         snapshot.dispose();
@@ -89,6 +162,9 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
 
   @override
   void dispose() {
+    if (benchmarkTicker != null) startCanvasBenchmark = null;
+    benchmarkTicker?.dispose();
+    transformation.dispose();
     image?.dispose();
     super.dispose();
   }
@@ -131,6 +207,7 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
           ),
           Expanded(
             child: InteractiveViewer(
+              transformationController: transformation,
               constrained: false,
               alignment: Alignment.topLeft,
               boundaryMargin: const EdgeInsets.all(double.infinity),
@@ -157,7 +234,7 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
                                 );
                                 mark('tile-selected');
                               },
-                        child: TileScene(selected: selected),
+                        child: TileScene(columns: columns, selected: selected),
                       ),
               ),
             ),
@@ -169,28 +246,34 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
 }
 
 class TileScene extends StatelessWidget {
-  const TileScene({super.key, required this.selected});
+  const TileScene({super.key, required this.columns, required this.selected});
 
+  final int columns;
   final int? selected;
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: const Color(0xffe6edf5),
-    child: Stack(
-      children: [
-        for (var tile = 0; tile < columns * rows; tile++)
-          Positioned(
-            left: (tile % columns) * cell + 4,
-            top: (tile ~/ columns) * cell + 4,
-            width: cell - 8,
-            height: cell - 8,
-            child: ColoredBox(
-              color: tile == selected
-                  ? const Color(0xffbf590c)
-                  : const Color(0xff3972ad),
+  Widget build(BuildContext context) {
+    final rows = columns * 2 ~/ 3;
+    final cell = sceneSize.width / columns;
+    final inset = cell / 12;
+    return ColoredBox(
+      color: const Color(0xffe6edf5),
+      child: Stack(
+        children: [
+          for (var tile = 0; tile < columns * rows; tile++)
+            Positioned(
+              left: (tile % columns) * cell + inset,
+              top: (tile ~/ columns) * cell + inset,
+              width: cell - 2 * inset,
+              height: cell - 2 * inset,
+              child: ColoredBox(
+                color: tile == selected
+                    ? const Color(0xffbf590c)
+                    : const Color(0xff3972ad),
+              ),
             ),
-          ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
