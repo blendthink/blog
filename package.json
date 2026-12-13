@@ -1,6 +1,7 @@
 {
   "name": "blendthink-blog",
   "private": true,
+  "type": "module",
   "devDependencies": {
     "cf": "1.0.0"
   }
