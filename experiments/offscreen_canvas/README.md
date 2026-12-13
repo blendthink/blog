@@ -105,6 +105,12 @@ Apple M2、macOS 27.2.1、Flutter 3.50.3、JS リリース版（CanvasKit、`--n
 
 6,144 タイルでは `toImage` の画像生成が 49.9〜62.3 ms、独立凍結が 66.0〜77.4 ms だった。同じピクセル比で比べると、`toImage` は約 15〜16 ms 短かった。96〜1,536 タイルでは独立凍結の画像生成の方が短かった。6,144 タイルの切り替え後のメインスレッド処理と JS ヒープは両方式で近く、GPU プロセスの空ページとの差の中央値は同じピクセル比で `toImage` の方が 4.5〜6.1 MiB 大きかった。
 
+## 記事の無限キャンバスの比較映像
+
+記事冒頭の 192 枚版を、Apple M2 の MacBook Air（macOS 27.2.1）、ヘッドレス Chrome 159.0.8154.58、1,000 × 570、DPR 1 で収録した。Flutter 3.50.3 の JS / CanvasKit リリース版を使用した。ビルド指定は `--release --no-pub --no-web-resources-cdn --pwa-strategy=none --dart-define=CANVAS_RECORDING=true`。圧縮なしの HTTP で localhost から配信した。新規 Chrome プロファイルで起動し、同一ページで各方式をウォームアップしてから順に収録した。
+
+Chrome DevTools Protocol の screencast を、Flutter の計測区間の開始時刻に合わせて切り出し、元の再生時間を保って左右に配置した。印は、同じカメラ区間で Flutter のフレームコールバック間隔が 33.5 ms と 16.7 ms だった箇所を指す。これは画面にピクセルが表示された時刻の測定ではなく、収録中の 1 回分の観測値。映像は 60 fps で、収録時刻に対応する画像を選んでいる。
+
 ## Raster Cache と描画の再利用
 
 Flutter 3.50.3 の JS / CanvasKit ビルド（エンジン `95122026668d749d712dbdb069255e7385e5029f`）で確認した。Flutter の Raster Cache はレイヤーや描画リストをラスタライズした結果を保持する仕組み。CanvasKit 版にあった `raster_cache.dart` は Web 描画フロントエンドの統合で削除されている。検証した版の Web エンジンでは、`LayerTree.preroll` が境界を処理し、`PaintVisitor.visitPicture` がピクチャーを描画する。この経路には Raster Cache の登録・検索・ヒット時の画像描画がない。 [Flutter 3.38 のリリースノート](https://docs.flutter.dev/release/release-notes/release-notes-3.38.0) · [Web の LayerTree](https://flutter.googlesource.com/mirrors/flutter/+/refs/heads/flutter-3.42-candidate.0/engine/src/flutter/lib/web_ui/lib/src/engine/layer/layer_tree.dart)

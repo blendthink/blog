@@ -4,207 +4,159 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5ed">
-  <title>Flutter の Widget を凍結・解凍する | blendthink</title>
-  <meta name="description" content="編集中のタイルを画像にしたら、元の入力に戻れる？ 4つのデモで、描画だけを凍結する設計とその代償を確かめます。">
+  <title>Flutter の無限キャンバスを軽くする ― Widget の凍結と解凍 | blendthink</title>
+  <meta name="description" content="無限キャンバスの付箋を画像で表示し、編集するときだけ Widget に戻す。すべてを Widget で描く場合と比べて、パン・ズーム中に減る処理と画像を作る手間を、比較映像とデモで確かめます。">
   <meta property="og:type" content="article">
-  <meta property="og:title" content="Flutter の Widget を凍結・解凍する">
-  <meta property="og:description" content="タイルを画像にしても、編集の続きを始められる。操作と実測で、Flutter の Widget を使う場所と画像で済む場所を見極める。">
+  <meta property="og:title" content="Flutter の無限キャンバスを軽くする ― Widget の凍結と解凍">
+  <meta property="og:description" content="無限キャンバスの付箋を画像で表示し、編集するときだけ Widget に戻す。すべてを Widget で描く場合と比べて、パン・ズーム中に減る処理と画像を作る手間を、比較映像とデモで確かめます。">
   <meta property="og:url" content="https://blog.blendthink.dev/articles/flutter-widget-freeze/">
   <link rel="canonical" href="https://blog.blendthink.dev/articles/flutter-widget-freeze/">
   <link rel="stylesheet" href="./article.css">
   <script type="module" src="./demos.js"></script>
+  <script type="module" src="./compare-video.js"></script>
 </head>
 <body>
   <header class="site-header">
     <div class="shell site-nav">
       <a class="wordmark" href="/">blendthink</a>
       <nav aria-label="記事内の移動">
+        <a href="#canvas">映像</a>
+        <a href="#why">描画の違い</a>
         <a href="#demos">デモ</a>
-        <a href="#results">計測結果</a>
-        <a href="#pipeline">実装</a>
       </nav>
     </div>
   </header>
 
-
   <main id="article">
     <article>
       <header class="shell hero">
-        <div>
-          <h1>Flutter の Widget を凍結・解凍する</h1>
-          <p class="hero-question">いま触っていない UI も、操作できる状態で持ち続ける必要はある？</p>
-          <p>キャンバスにカードが 6,144 枚あっても、いまタイトルを打ち込むのは 1 枚です。ほかの見た目を画像に任せられたら、何が軽くなり、何が失われるのでしょうか。</p>
-          <a class="primary" href="#canvas">タイルを画像にしてみる <span aria-hidden="true">↓</span></a>
-        </div>
-        <figure class="hero-diagram">
-          <div class="diagram-nodes" aria-hidden="true">
-            <div class="diagram-card diagram-live"><i></i><i></i><i></i><i></i></div>
-            <div class="diagram-arrow">⇄</div>
-            <div class="diagram-card diagram-frozen"><i></i><i></i><i></i><i></i></div>
-          </div>
-          <figcaption><span>操作できる Widget</span><span>描画済みの画像</span></figcaption>
-        </figure>
+        <h1>Flutter の無限キャンバスを軽くする ― Widget の凍結と解凍</h1>
       </header>
 
       <div class="shell article-grid">
         <aside class="contents" aria-label="目次">
           <p>目次</p>
-          <a href="#canvas">画像にしたタイルを編集する</a>
-          <a href="#results">6,144 枚で測る</a>
-          <a href="#pipeline">画面に出さずに描画する</a>
-          <a href="#cards">選んだカードだけ解凍する</a>
-          <a href="#editor">文章の途中から入力を再開する</a>
-          <a href="#map">ズームで地図の描画を変える</a>
-          <a href="#takeaway">どこまで凍らせるか</a>
+          <a href="#introduction">はじめに</a>
+          <a href="#canvas">二つの描画方式を比べる</a>
+          <a href="#why">なぜ差が出たのか</a>
+          <a href="#demos">付箋を選んで編集する</a>
+          <a href="#results">画像にするのが向いている場面</a>
+          <a href="#conclusion">おわりに</a>
         </aside>
         <div class="article-body">
-          <section id="demos" aria-label="4つのデモへの案内">
-            <nav class="demo-index" aria-label="デモを選ぶ">
-              <a href="#canvas"><strong>無限キャンバス</strong><span>画像のまま動かせる？</span></a>
-              <a href="#cards"><strong>カードゲーム</strong><span>選んだ一枚だけ動かすには？</span></a>
-              <a href="#editor"><strong>文書エディター</strong><span>カーソルはどこに保存する？</span></a>
-              <a href="#map"><strong>地図</strong><span>拡大したとき、何を解凍する？</span></a>
-            </nav>
-            <p class="references">埋め込みデモは一度に 1 つ起動できます。別のデモを開くと、前のデモの操作状態はリセットされます。</p>
+          <section id="introduction">
+            <h2>はじめに</h2>
+            <p>Figma のように、キャンバスを自由に移動したり拡大縮小したりしながら、その場で要素を編集できるアプリを Flutter で作るとしたら、どう実装するのが良いのでしょうか？</p>
+            <p>まず思いついたのは、付箋を一枚ずつ Widget で作り、画面に入った付箋だけを表示する方法です。ただ、ズームアウトして全体を見渡すときは、多くの付箋が一度に画面に入ります。付箋が増えても、探している途中で操作が引っかからないようにしたいところです。</p>
+            <p>今回は、付箋の見た目を画像にして使い回し、編集するときにその付箋だけ Widget に戻す方法を試してみました。この記事では、画像に切り替えることを「凍結」、Widget に戻すことを「解凍」と呼びます。</p>
+            <p>Flutter Web で作った付箋ボードを使って、<strong>凍結するとどの処理が減るのか、解凍した付箋をどのように編集できるのか</strong>を確かめます。最後に、画像を作る時間も踏まえて、どういうときに使えそうかを考えます。</p>
           </section>
 
           <section id="canvas">
-            <h2>タイルを画像にしても、キャンバスは動く</h2>
-            <p>たとえば付箋のタイトルを直すときは、入力欄もカーソルも要ります。でもキャンバスを見渡している間に必要なのは、付箋の見た目と位置だけです。まず、両方を同じタイルで試してみます。</p>
+            <h2>二つの描画方式を比べる</h2>
+            <p>192 枚の付箋を並べ、ズームアウトしてから元の倍率に戻る動きを収録しました。比較するのは次の二つです。</p>
+            <ul>
+              <li><strong>A</strong> は、画面内の付箋をすべて Widget で表示します。</li>
+              <li><strong>B</strong> は、選択中の一枚を Widget で、残りを描画済みの画像で表示します。</li>
+            </ul>
+            <p>B の画像は、A と同じ付箋データから作ります。付箋の Widget を画面に表示するツリーとは別の場所で描き、<code>RenderRepaintBoundary.toImage()</code> で <code>ui.Image</code> に変換します。できた画像を <code>RawImage</code> で表示します。付箋の位置やタップを扱う枠は、どちらの方式でも共通です。</p>
+            <p>それぞれ同じ経路を通ると、どんな違いが出るのでしょうか。全体を見渡すために、付箋が小さくなっていくところを見てみてください。</p>
+            <figure class="video-comparison" data-video-comparison>
+              <figcaption>
+                <h3>A と B の動きを見比べる</h3>
+                <p>PC では左が A、右が B です。スマホでは同じ再生時刻のまま A/B を切り替えられます。</p>
+              </figcaption>
+              <a class="primary" data-video-start href="./canvas-comparison.mp4">比較映像を再生</a>
+              <div data-video-player="widget" hidden>
+                <div class="video-side-controls" role="group" aria-label="表示する映像">
+                  <button type="button" data-video-select="widget" aria-pressed="true">A すべて Widget</button>
+                  <button type="button" data-video-select="image" aria-pressed="false">B 一枚以外は画像</button>
+                </div>
+                <div class="video-labels" aria-hidden="true"><span>A すべて Widget</span><span>B 一枚以外は画像</span></div>
+                <div class="video-viewport">
+                  <video width="1408" height="460" preload="none" muted playsinline aria-label="無限キャンバスの A/B 比較"></video>
+                </div>
+                <div class="video-controls">
+                  <button type="button" data-video-play>再生</button>
+                  <label class="video-scrubber">
+                    <input type="range" min="0" max="0" value="0" step=".001" aria-label="再生位置" disabled>
+                    <span class="video-timing-mark" aria-hidden="true"></span>
+                  </label>
+                  <button type="button" data-video-marker data-time="0.983" disabled>0.98 秒の印へ移動</button>
+                </div>
+                <p class="video-note">印の付近では、同じカメラ区間を進むのに A で 33.5 ms、B で 16.7 ms かかりました。Flutter のフレームコールバック間隔を使った値です。</p>
+                <p class="video-note"><a href="./canvas-comparison.mp4">映像ファイルを開く</a></p>
+              </div>
+              <p class="video-note" role="status" data-video-status></p>
+            </figure>
+          </section>
+
+          <section id="why">
+            <h2>なぜ差が出たのか</h2>
+            <p>映像では B が先に動き終わりました。どちらも同じ付箋を表示しているのに、なぜ差が出るのでしょうか。</p>
+            <h3>付箋が画面に出るまで</h3>
+            <p>まず、Flutter が <code>Text</code> や <code>Row</code> などで作った付箋を表示するときの流れを見てみます。</p>
+            <ol>
+              <li><strong>build</strong> で Widget の宣言に対応する <code>Element</code> のツリーを作るか、既存のツリーを更新します。</li>
+              <li><strong>layout</strong> で、描画を担当する <code>RenderObject</code> が、文字やタグの大きさと配置を決めます。</li>
+              <li><strong>paint</strong> で、文字や背景などを描くための命令を記録します。</li>
+            </ol>
+            <p class="references"><a href="https://docs.flutter.dev/resources/architectural-overview#rendering-and-layout">Flutter の描画とレイアウトのしくみ</a></p>
+            <h3>画像にすると減る処理</h3>
+            <p>カメラに合わせて付箋の位置や表示サイズを変える処理は、A と B の両方にあります。違うのはその枠の中身です。</p>
+            <dl class="draw-paths">
+              <div><dt>A　すべて Widget</dt><dd>画面に入った付箋は、文字やタグを含むツリーを組み立てて表示します。Flutter がすでにあるツリーを再利用できるところでは、そのまま使います。</dd></div>
+              <div><dt>B　一枚以外は画像</dt><dd>凍結した付箋の中身は <code>RawImage</code> 一つです。付箋が画面に入っても、文字やタグのツリーを組み立てたり描いたりする処理は、画像を作ったときの一度で済みます。</dd></div>
+            </dl>
+            <h3>映像が先に終わった理由</h3>
+            <p>今回の比較では、フレームごとにカメラを一歩進め、両方で同じ 91 点を通ります。一歩進むのに時間がかかった分だけ、経路を終える時刻も遅くなります。この収録では A が約 1.88 秒、B が約 1.50 秒でした。開始時刻をそろえて再生しているので、先に終わった B は最後の位置で止まって見えます。</p>
+            <p class="references"><a href="https://github.com/blendthink/blog/tree/main/experiments/offscreen_canvas#記事の無限キャンバスの比較映像">映像の収録条件と計測方法</a></p>
+          </section>
+
+          <section id="demos">
+            <h2>付箋を選んで編集する</h2>
+            <p>ボードを見渡せたので、今度は付箋を一枚選んで名前を変えてみましょう。</p>
             <section class="demo" data-demo="infinite-canvas" aria-labelledby="canvas-title">
               <h3 id="canvas-title">無限キャンバス</h3>
               <ol class="demo-steps">
-                <li>「タイトル」を「あとで直す」に変え、「タイルを凍結」を押します。</li>
-                <li>「凍結中」と画像のサイズが出たら、キャンバスをドラッグするか拡大してみてください。入力欄は止まり、タイルは動きます。</li>
-                <li>「解凍して編集」を押し、さっき付けたタイトルに続きを足します。</li>
+                <li>デモを起動し、「同じ動きで比較」を押します。再生後は B の表示に切り替わっています。</li>
+                <li>青い「配色メモ」の付箋を選び、「タイトル」を「配色レビュー済み」に変えます。</li>
+                <li>別の付箋を選び、少しズームを引いてみてください。書き換えた名前のまま画像に戻ります。</li>
               </ol>
               <div class="demo-actions"><button class="demo-button" type="button" hidden>デモを起動</button><a class="demo-direct" href="/demos/infinite-canvas/" target="_blank" rel="noopener">別タブで開く ↗</a></div>
               <p class="demo-status" role="status"></p><div class="demo-mount"></div>
             </section>
-            <p>入力欄を閉じても、パン・ズームは続きました。視点を動かす処理が、タイルの外側にあるからです。タイル内の表示を Widget から画像へ入れ替えるのが<strong>凍結</strong>。画像を外して、保持していたタイトルや色から Widget を組み立て直すのが<strong>解凍</strong>です。</p>
-            <p>このデモは切り替えを観察するため、1 枚ずつ凍らせます。では、同じ切り替えを数千枚に適用しても、画像を作る手間に見合うのでしょうか。</p>
-          </section>
-
-          <section id="results">
-            <h2>6,144 枚を動かしたら、フレーム間隔はほぼ同じだった</h2>
-            <p>答えはフレーム間隔だけを見ていると見落とします。今回の CanvasKit では、Widget のままでも独立したツリーから画像化しても、フレーム間隔の p95 は約 16.7 ms。一方、<strong>メインスレッドの処理は 1 フレームあたり 13.49 ms から 2.00 ms</strong> になりました。差が出たのは、別の処理に使えるメインスレッドの余裕です。</p>
-            <figure class="frame-budget">
-              <figcaption>メインスレッドの処理時間（1 フレームあたり）</figcaption>
-              <div><span>Widget</span><span class="budget-track" aria-hidden="true"><span style="width: 81%"></span></span><strong>13.49 ms</strong></div>
-              <div><span>独立凍結 1×</span><span class="budget-track" aria-hidden="true"><span style="width: 12%"></span></span><strong>2.00 ms</strong></div>
-              <p>バーの右端は 60 Hz の 1 フレーム分（約 16.67 ms）。</p>
-            </figure>
-            <details class="measurement-details">
-              <summary>5 方式の比較表と計測条件</summary>
-              <p>同じ軌道でパン・ズームを各条件 3 回。画像は操作開始前に生成しました。環境は Apple M2、Flutter 3.50.3 の JS / CanvasKit リリース版、ヘッドレス Chrome 159、1,000 × 720、DPR 1 です。</p>
-              <div class="table-wrap" role="region" aria-label="描画方式の計測結果" tabindex="0">
-                <table>
-                  <caption>6,144 タイル、画像は 1×</caption>
-                  <thead><tr><th scope="col">方式</th><th scope="col">フレーム間隔 p95</th><th scope="col">メインスレッド</th><th scope="col">JS ヒープ</th><th scope="col">GPU 増加量</th></tr></thead>
-                  <tbody>
-                    <tr><th scope="row">Widget</th><td>16.7 ms</td><td>13.49 ms/フレーム</td><td>17.39 MiB</td><td>29.1 MiB</td></tr>
-                    <tr><th scope="row">RepaintBoundary</th><td>16.8 ms</td><td>5.27 ms/フレーム</td><td>17.47 MiB</td><td>26.9 MiB</td></tr>
-                    <tr><th scope="row">SnapshotWidget</th><td>16.8 ms</td><td>2.10 ms/フレーム</td><td>17.43 MiB</td><td>30.7 MiB</td></tr>
-                    <tr><th scope="row">toImage</th><td>16.8 ms</td><td>1.93 ms/フレーム</td><td>9.27 MiB</td><td>36.7 MiB</td></tr>
-                    <tr><th scope="row">独立凍結</th><td>16.7 ms</td><td>2.00 ms/フレーム</td><td>9.26 MiB</td><td>32.2 MiB</td></tr>
-                  </tbody>
-                </table>
-              </div>
-            </details>
-            <p>画像と入れ替えて元のタイルツリーを外した 2 方式では、GC 後の JS ヒープも減りました。一方、画像を 3× にすると同じ論理サイズでも RGBA の画素数は 9 倍になり、画像を描く 3 方式の GPU 増加量は 91.4〜97.5 MiB になりました。GPU 増加量は空ページとの差で、Chrome の合成などを含みます。フレーム間隔は <code>requestAnimationFrame</code> による近似値です。CanvasKit の Wasm 線形メモリ容量は全 132 試行で 32 MiB でした。</p>
-            <p class="references"><a href="https://github.com/blendthink/blog/tree/main/experiments/offscreen_canvas#パン・ズームの比較">全 44 条件の結果と再計測手順</a></p>
-
-            <h3 id="methods">同じ見た目でも、何を再利用している？</h3>
-            <p>表で <code>RepaintBoundary</code> の JS ヒープが Widget のままの場合と近いのは、分離したのがペイントの範囲だからです。画像へ入れ替えるところまで進むと、外せるものが変わります。</p>
-            <dl class="methods">
-              <div><dt><code>RepaintBoundary</code> はペイントを分離</dt><dd>その範囲の描画コマンドを再利用できます。子の入力や状態は引き続き使えます。</dd></div>
-              <div><dt>Raster Cache はエンジンがピクセルを再利用</dt><dd>条件を満たした描画結果をエンジンがキャッシュします。今回の Web / CanvasKit のトレースで <code>RepaintBoundary</code> が再利用したのは <code>SkPicture</code> の描画コマンドで、Flutter の Raster Cache のヒットは観測されませんでした。</dd></div>
-              <div><dt><code>SnapshotWidget</code> はペイント結果を画像で表示</dt><dd>比較した構成では画像を描きつつ子ツリーを保持します。元の表示へ戻す制御はスナップショットの切り替えで行います。</dd></div>
-              <div><dt><code>toImage</code> と独立描画はアプリが画像を所有</dt><dd>どちらも画像に入れ替えたあと、ライブの子ツリーを画面から外せます。違いは、すでに画面で描いたものを撮るか、画像のためだけに別のツリーを描くかです。</dd></div>
-            </dl>
-            <p class="references"><a href="https://api.flutter.dev/flutter/widgets/RepaintBoundary-class.html">RepaintBoundary</a> · <a href="https://api.flutter.dev/flutter/widgets/SnapshotWidget-class.html">SnapshotWidget</a> · <a href="https://github.com/blendthink/blog/tree/main/experiments/offscreen_canvas#raster-cache-と描画の再利用">描画トレース</a></p>
-          </section>
-
-          <section id="pipeline">
-            <h2>まだ画面に出していない Widget からも画像を作る</h2>
-            <p>Flutter は Widget の宣言から Element を組み立て、RenderObject のレイアウトとペイントを進めます。最終的に画面に出すところを、画像生成に置き換えられれば、カードを配る前やページを開く前にも、その見た目を作れます。</p>
-            <ol class="pipeline">
-              <li><code>BuildOwner</code> で別ツリーを構築</li>
-              <li><code>PipelineOwner</code> でレイアウトとペイント</li>
-              <li><code>toImage</code> で画像を取り出し、生成用ツリーを破棄</li>
-            </ol>
-            <p>キャンバスでは、表示中のタイルと同じデータから <code>_TileFace</code> をもう一度組み立てます。次のコードはそれを縮めた例です。フォントや文字方向など、描画に必要な環境も渡します。</p>
-            <pre><code>await controller.freeze(() =&gt; captureOffscreen(
+            <p>画像の付箋を選べるのは、タップを受け付ける枠を画像の外側に残しているからです。選んだ付箋は、保存してある文字と色を使って Widget に戻せます。編集を終えて別の付箋を選ぶと、書き換えた付箋の画像だけを作り直します。その間も、ほかの付箋は同じ画像を使い続けます。</p>
+            <details class="measurement-details" id="pipeline">
+              <summary>実装では、画面外でどう画像を作る？</summary>
+              <p><code>captureOffscreen()</code> では、画面用とは別に <code>BuildOwner</code> と <code>PipelineOwner</code> を用意し、渡された <code>_TileFace</code> をレイアウトしてペイントします。そこから取り出した画像を <code>FreezeController</code> が保持し、<code>FreezeView</code> が付箋の枠の内側を切り替えます。</p>
+              <pre><code>await controller.freeze(() =&gt; captureOffscreen(
   Directionality(
     textDirection: direction,
     child: _TileFace(id: id, tile: tile),
   ),
   size: tileSize,
-  pixelRatio: ratio,
+  pixelRatio: 1,
 ));</code></pre>
-            <p><code>FreezeController</code> が画像の寿命を管理し、<code>FreezeView</code> が表示を差し替えます。生成中に解凍した場合は、あとから届く画像を破棄します。すでにペイント済みの境界を撮れるなら <code>capturePaintedBoundary</code> も使えます。今回の 6,144 枚ではそちらの生成が約 15〜16 ms 短く、96〜1,536 枚では独立描画の生成が短い結果でした。</p>
-            <p class="references"><a href="https://github.com/blendthink/blog/tree/main/packages/freeze_frame">共通 API の実装</a> · <a href="https://api.flutter.dev/flutter/rendering/PipelineOwner-class.html">PipelineOwner</a> · <a href="https://api.flutter.dev/flutter/rendering/RenderRepaintBoundary/toImage.html">toImage</a></p>
+              <p class="references"><a href="https://api.flutter.dev/flutter/rendering/RenderRepaintBoundary/toImage.html"><code>toImage()</code> の API リファレンス</a> · <a href="https://github.com/blendthink/blog/tree/main/packages/freeze_frame">共通 API のソースコード</a></p>
+            </details>
           </section>
 
-          <section id="cards">
-            <h2>手札を持つことと、一枚を動かすことを分ける</h2>
-            <p>キャンバスでは手で凍らせました。カードなら「手札で待機中」と「いま場に出す」がすでにルールにあります。その境目を切り替えに使えます。</p>
-            <section class="demo" data-demo="card-table" aria-labelledby="cards-title">
-              <h3 id="cards-title">カードゲーム</h3>
-              <ol class="demo-steps">
-                <li>「待機札を凍結」がオンの状態で、手札の「凍結」枚数を見ます。</li>
-                <li>「北の灯」を選びます。そのカードの鍵アイコンが消え、ほかの待機札には鍵が残ります。</li>
-                <li>場へドラッグするか「場に出す」を押し、「手札に戻す」で鍵が付くところまで確認します。</li>
-              </ol>
-              <div class="demo-actions"><button class="demo-button" type="button" hidden>デモを起動</button><a class="demo-direct" href="/demos/card-table/" target="_blank" rel="noopener">別タブで開く ↗</a></div>
-              <p class="demo-status" role="status"></p><div class="demo-mount"></div>
-            </section>
-            <p>タップを受ける枠は外側に置いてあるので、内側が画像でも選べます。選んだ札だけを Widget に戻し、そこにドラッグを持たせます。デモは札ごとに画像を保持します。同じ絵柄が何枚もあるゲームなら、絵柄・サイズ・解像度が同じ待機札は 1 枚の画像を共有する設計もできます。</p>
+          <section id="results">
+            <h2>画像にするのが向いている場面</h2>
+            <p>凍結にも手間がかかります。デモでは「画像を作る時間」と、画像を使ったときにパン・ズーム中の処理時間がどれだけ変わったかを別に表示しています。一度だけ見渡すなら、画像を作る時間のほうが長い場合があります。何度も見渡すなら、そのたびに同じ画像を使えます。</p>
+            <p>画像は拡大すると粗くなることがあります。解像度を上げればメモリの使用量も増えるので、描画時間に加えて、よく使う倍率での見た目も確かめておきたいところです。</p>
+            <details class="measurement-details">
+              <summary>デモの数値の読み方</summary>
+              <p>描画準備はカメラ更新直前から Flutter のフレーム終了コールバックまで。GPU の描画完了までは測っていません。フレーム間隔は Flutter のコールバック間隔で、p95 は遅いほうの約 5% を除いた上限の目安です。両方式で同じ経路をウォームアップしたあと、手元の端末で 1 回ずつ計測します。</p>
+            </details>
+            <p class="references"><a href="https://github.com/blendthink/blog/tree/main/experiments/offscreen_canvas#パン・ズームの比較">6,144 枚までの計測と、RepaintBoundary などを含む全 44 条件の比較</a></p>
           </section>
 
-          <section id="editor">
-            <h2>画像にしたページから、どうやってカーソルを戻す？</h2>
-            <p>カードは選び直せれば十分でした。文書ではページを開き直すたびにカーソルが先頭へ戻ると、編集が途切れます。今度は「見た目が戻る」だけでは足りない例です。</p>
-            <section class="demo" data-demo="document-editor" aria-labelledby="editor-title">
-              <h3 id="editor-title">ドキュメントエディター</h3>
-              <ol class="demo-steps">
-                <li>最初のページの文の途中に短い文字列を入力し、その直後にカーソルを置きます。</li>
-                <li>2 ページ目までスクロールし、「編集を再開」を押します。1 ページ目は「凍結中」になります。</li>
-                <li>1 ページ目へ戻って「編集を再開」を押し、本文をタップせずに入力します。続きが同じ場所に入るか確かめます。</li>
-              </ol>
-              <div class="demo-actions"><button class="demo-button" type="button" hidden>デモを起動</button><a class="demo-direct" href="/demos/document-editor/" target="_blank" rel="noopener">別タブで開く ↗</a></div>
-              <p class="demo-status" role="status"></p><div class="demo-mount"></div>
-            </section>
-            <p>待機ページは、スクロールして表示される前から別ツリーで画像化できます。本文と選択範囲は各ページの <code>TextEditingController</code> に持たせてあるので、解凍後にそのコントローラーを入力欄につなぎ、最初の描画を待ってフォーカスを戻せます。同じ画面外描画で、サムネイルに必要なサイズだけを指定することもできます。</p>
-          </section>
-
-          <section id="map">
-            <h2>地図では、ズームが解凍の合図になる</h2>
-            <p>文書には「どのページを編集するか」がありました。地図では選択に加えて倍率もヒントになります。全体を見渡すときは小さなマーカーの画像で足りても、拡大すると輪郭の粗さが見えやすくなります。</p>
-            <section class="demo" data-demo="interactive-map" aria-labelledby="map-title">
-              <h3 id="map-title">インタラクティブな地図</h3>
-              <ol class="demo-steps">
-                <li>全体表示で「凍結」レイヤー数を見ます。地図をドラッグしても、背景とマーカーはそのまま動きます。</li>
-                <li>「＋」で 100% 以上まで拡大します。凍結は背景の 1 レイヤーだけになり、マーカーは Widget に戻ります。</li>
-                <li>「全体表示」で戻し、マーカーを一つ選びます。今度はその地点のマーカーだけライブ表示になります。</li>
-              </ol>
-              <div class="demo-actions"><button class="demo-button" type="button" hidden>デモを起動</button><a class="demo-direct" href="/demos/interactive-map/" target="_blank" rel="noopener">別タブで開く ↗</a></div>
-              <p class="demo-status" role="status"></p><div class="demo-mount"></div>
-            </section>
-            <p>地図のカメラは描画方式の切り替えより外側にあるので、解凍しても位置や倍率は変わりません。ここではマーカーだけを倍率で切り替えます。背景まで高解像度の画像に交換する設計なら、計測で見えた GPU メモリとの折り合いも必要です。</p>
-          </section>
-
-          <section id="takeaway">
-            <h2>どこまで凍らせるかは、次の操作から決める</h2>
-            <p>最初のタイルには、位置・タイトル・色がありました。位置はカメラが扱い、タイトルと色はデータに残り、画像には見た目だけが入ります。この分け方ができたので、画像のまま移動し、あとから続きを編集できました。</p>
-            <p>実装で最初に決めるのは、何枚を画像にするかより、<strong>どの操作で Widget が必要になるか</strong>です。ペイントの分離で足りるなら <code>RepaintBoundary</code>。表示済みの見た目が必要なら <code>toImage</code>。画面に入る前から見た目を使いたいなら独立描画。切り替え後は、フレーム間隔に加えて生成時間・画像の解像度・GPU メモリまで測ると、採用する範囲を決められます。</p>
-          </section>
-
-          <section id="loading">
-            <h2>このページでデモの起動を待つ理由</h2>
-            <p>本文の表示をデモの起動から切り離した理由も、同じ発想です。カウンターを使った Cloudflare 配信の試作では、初回の本文表示の近似値は Flutter 本文版で 4,806 ms、静的 HTML 版で 125 ms でした。静的 HTML 版ではボタンを押すまで Flutter リクエストは 0 件で、起動操作からカウンター操作の確認までは 4,877 ms でした。下り 5 Mbps、上り 1 Mbps、応答遅延 100 ms の試験での中央値です。</p>
-            <p>この記事も、本文は静的 HTML として配信し、選んだデモだけを <code>iframe</code> で読み込みます。本文が読めるまでの時間と、起動操作からデモが描画されるまでの時間は、それぞれ別に確認します。</p>
-            <p class="references"><a href="https://github.com/blendthink/blog/tree/main/experiments/initial_load#cloudflare-workers-static-assets-での検証">初期ロードの比較検証</a></p>
+          <section id="conclusion">
+            <h2>おわりに</h2>
+            <p>今回は、Flutter で作ったキャンバスで、付箋を見渡すときは画像を使い回し、編集するときに一枚だけ戻す方法を試してみました。</p>
+            <p>自分のアプリで試すときは、まず全体表示でどこに描画の時間がかかるかを測ってみると良さそうです。画面に出る回数が多く、中身が変わることは少ない。そんな要素があれば、今回の方法を試す候補になります。</p>
           </section>
         </div>
       </div>
