@@ -151,6 +151,16 @@ code { font-size: .86em; overflow-wrap: anywhere; }
   background: var(--accent);
 }
 .article-body > section > h3 + p { margin-block-start: 10px; }
+.article-body :not(pre) > code {
+  padding: .08em .25em;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: .96em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
 .article-body pre {
   overflow-x: auto;
   padding: 14px 17px;

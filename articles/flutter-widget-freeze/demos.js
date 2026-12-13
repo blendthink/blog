@@ -52,7 +52,7 @@ function open(demo) {
 for (const section of document.querySelectorAll('[data-demo]')) {
   const demo = {
     id: section.dataset.demo,
-    title: section.querySelector('h3').textContent,
+    title: section.getAttribute('aria-label'),
     button: section.querySelector('.demo-button'),
     link: section.querySelector('.demo-direct'),
     status: section.querySelector('.demo-status'),

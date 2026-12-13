@@ -169,8 +169,9 @@ Future<BlogArticle> stageArticle(Directory source, Directory output) async {
         if (!slugPattern.hasMatch(id)) {
           throw FormatException('Invalid demo: $id');
         }
-        return '<section class="demo" data-demo="$id" aria-labelledby="$id-title">'
-            '<h3 id="$id-title">${escape(title)}</h3>$body'
+        final label = escape(title);
+        final content = body.isEmpty ? '' : '<h3>$label</h3>$body';
+        return '<section class="demo" data-demo="$id" aria-label="$label">$content'
             '<div class="demo-actions"><button class="demo-button" type="button" hidden>デモを起動</button>'
             '<a class="demo-direct" href="/demos/$id/" target="_blank" rel="noopener">別タブで開く ↗</a></div>'
             '<p class="demo-status" role="status"></p><div class="demo-mount"></div></section>';
