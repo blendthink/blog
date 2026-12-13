@@ -1,0 +1,11 @@
+name: freeze_frame
+description: Image-backed freeze and thaw for Flutter demo regions.
+publish_to: none
+environment:
+  sdk: ^3.14.0
+dependencies:
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

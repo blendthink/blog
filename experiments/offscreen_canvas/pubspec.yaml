@@ -5,3 +5,5 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  freeze_frame:
+    path: ../../packages/freeze_frame

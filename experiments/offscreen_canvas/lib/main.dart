@@ -2,11 +2,10 @@ import 'dart:js_interop';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-import 'capture.dart';
+import 'package:freeze_frame/freeze_frame.dart';
 
 @JS('performance.mark')
 external void mark(String name);
@@ -35,6 +34,7 @@ class CanvasExperiment extends StatefulWidget {
 
 class _CanvasExperimentState extends State<CanvasExperiment> {
   final transformation = TransformationController();
+  final freeze = FreezeController();
   final query = Uri.base.queryParameters;
   final boundaryKey = GlobalKey();
   late final captureFromBoundary = query['mode'] == 'boundary-image';
@@ -59,8 +59,8 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
   };
 
   int? selected;
-  ui.Image? image;
-  bool capturing = false;
+  bool get capturing => freeze.phase == FreezePhase.capturing;
+  bool get frozen => freeze.phase == FreezePhase.frozen;
   String status = 'Widget を表示中';
 
   @override
@@ -75,7 +75,7 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
     if (!mounted) return;
     if (query['mode'] == 'frozen' || captureFromBoundary) {
       await toggleFreeze();
-      if (!mounted || image == null) return;
+      if (!mounted || !frozen) return;
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
     }
@@ -117,64 +117,56 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
 
   Future<void> toggleFreeze() async {
     if (capturing) return;
-    final previous = image;
-    if (previous != null) {
+    if (frozen) {
       setState(() {
-        image = null;
+        freeze.thaw();
         status = 'Widget を表示中';
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        previous.dispose();
         mark('canvas-thawed');
       });
       return;
     }
 
-    setState(() {
-      capturing = true;
-      status = '画像を生成中';
-    });
+    setState(() => status = '画像を生成中');
+    final stopwatch = Stopwatch();
     try {
-      if (captureFromBoundary) {
-        await WidgetsBinding.instance.endOfFrame;
-        if (!mounted) return;
-      }
-      final stopwatch = Stopwatch()..start();
-      mark('capture-requested');
-      final snapshot = captureFromBoundary
-          ? await capturePaintedScene()
-          : await captureWidget(
-              Directionality(
-                textDirection: Directionality.of(context),
-                child: TileScene(columns: columns, selected: selected),
-              ),
-              sceneSize,
-              captureRatio,
-            );
-      if (!mounted) {
-        snapshot.dispose();
-        return;
-      }
-      stopwatch.stop();
-      mark('capture-complete');
+      final didFreeze = await freeze.freeze(() async {
+        if (captureFromBoundary) {
+          await WidgetsBinding.instance.endOfFrame;
+          if (!mounted) throw StateError('The canvas was removed.');
+        }
+        stopwatch.start();
+        mark('capture-requested');
+        final image = await captureScene();
+        stopwatch.stop();
+        if (mounted) mark('capture-complete');
+        return image;
+      });
+      if (!mounted || !didFreeze) return;
+      final size = freeze.pixelSize!;
       setState(() {
-        image = snapshot;
         status =
-            '画像を表示中 · ${snapshot.width} × ${snapshot.height} px'
+            '画像を表示中 · ${size.width.toInt()} × ${size.height.toInt()} px'
             ' · ${stopwatch.elapsedMicroseconds / 1000} ms';
       });
     } catch (error, stack) {
       debugPrint('Canvas capture failed: $error\n$stack');
       if (!mounted) return;
       setState(() => status = '画像の生成に失敗しました');
-    } finally {
-      if (mounted) setState(() => capturing = false);
     }
   }
 
-  Future<ui.Image> capturePaintedScene() {
-    final boundary = boundaryKey.currentContext!.findRenderObject()!;
-    return (boundary as RenderRepaintBoundary).toImage(
+  Future<ui.Image> captureScene() {
+    if (captureFromBoundary) {
+      return capturePaintedBoundary(boundaryKey, pixelRatio: captureRatio);
+    }
+    return captureOffscreen(
+      Directionality(
+        textDirection: Directionality.of(context),
+        child: TileScene(columns: columns, selected: selected),
+      ),
+      size: sceneSize,
       pixelRatio: captureRatio,
     );
   }
@@ -185,7 +177,7 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
     benchmarkTicker?.dispose();
     transformation.dispose();
     snapshotController?.dispose();
-    image?.dispose();
+    freeze.dispose();
     super.dispose();
   }
 
@@ -217,7 +209,7 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
                       color: const Color(0xffd3e3f6),
                       child: Padding(
                         padding: const EdgeInsets.all(12),
-                        child: Text(image == null ? '凍結' : '解凍'),
+                        child: Text(frozen ? '解凍' : '凍結'),
                       ),
                     ),
                   ),
@@ -235,7 +227,10 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
               boundaryMargin: const EdgeInsets.all(double.infinity),
               minScale: 0.25,
               maxScale: 4,
-              child: SizedBox.fromSize(size: sceneSize, child: buildScene()),
+              child: SizedBox.fromSize(
+                size: sceneSize,
+                child: FreezeView(controller: freeze, child: buildScene()),
+              ),
             ),
           ),
         ],
@@ -244,11 +239,6 @@ class _CanvasExperimentState extends State<CanvasExperiment> {
   );
 
   Widget buildScene() {
-    final frozenImage = image;
-    if (frozenImage != null) {
-      return RawImage(image: frozenImage, fit: BoxFit.fill);
-    }
-
     final snapshot = snapshotController;
     final scene = GestureDetector(
       onTapUp: capturing || snapshot != null

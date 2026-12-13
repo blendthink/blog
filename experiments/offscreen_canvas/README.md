@@ -18,7 +18,7 @@ Chrome で `http://127.0.0.1:8000/` を開く。表示中の描画境界を画�
 
 表示用と画像生成用で同じ `TileScene` と選択データを使う。画像生成時は独自の `BuildOwner` と `PipelineOwner` に Widget をマウントして、固定サイズでレイアウト、合成情報の更新、ペイントを実行する。描画した `RenderRepaintBoundary` を `toImage` で画像化し、生成用ツリーを破棄する。独立したツリーに必要な `Directionality` は呼び出し側から渡す。 [PipelineOwner](https://api.flutter.dev/flutter/rendering/PipelineOwner-class.html) · [RenderRepaintBoundary.toImage](https://api.flutter.dev/flutter/rendering/RenderRepaintBoundary/toImage.html)
 
-画像の表示と Widget の表示を `InteractiveViewer` の内側で切り替える。タイルの選択はキャンバスの状態に保持し、解凍時に画像を破棄する。
+共通の `FreezeView` を `InteractiveViewer` の内側に置き、画像と Widget を切り替える。タイルの選択はキャンバスの状態に保持し、画像は `FreezeController` が所有して解凍時に破棄する。 [共通 API の設計](../../docs/architecture.md#デモ共通の凍結解凍)
 
 ## 検証結果
 
@@ -27,6 +27,8 @@ Flutter 3.50.3、Apple M2、macOS 27.2.1、ヘッドレス Chrome 159.0.8154.58�
 リリース版の 576 × 384 px の画像生成は 5 回の中央値が 5.7 ms（4.3–12.6 ms）。画像生成の間隔はブラウザーの `performance.mark` で計測した。
 
 ## パン・ズームの比較
+
+以下の数値は共通 API へ移行する前の比較で得たもの。
 
 上のリリースビルドを配信した状態で実行する。スクリプトは各試行のフレームとメモリの計測結果を JSON Lines で出力する。以下の Chrome のパスは macOS の例。
 
