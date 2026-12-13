@@ -1,0 +1,50 @@
+grid-columns: 1
+vertical-gap: 20
+
+classes: {
+  box: {
+    style.font-size: 17
+    style.border-radius: 8
+  }
+  shared: {
+    width: 420
+    height: 64
+    style.fill: "#f6f5ed"
+    style.stroke: "#52616a"
+  }
+  column: {
+    width: 194
+    height: 112
+  }
+}
+
+camera: "共通　画面内の付箋を選ぶ\n付箋の枠の位置と大きさを決める" {
+  class: [box; shared]
+}
+
+interior: "ここで分かれる　枠の中身を描く" {
+  grid-columns: 2
+  horizontal-gap: 10
+  style.fill: "#fffef8"
+  style.stroke: "#d9ded5"
+  style.border-radius: 10
+  style.font-size: 18
+  style.bold: true
+
+  widget: "A　文字・タグのツリー\nそれぞれの大きさや\n配置を決めて描く" {
+    class: [box; column]
+    style.fill: "#fae7d8"
+    style.stroke: "#843717"
+  }
+  image: "B　準備済みの画像\nRawImage で画像の\n表示サイズを決めて描く" {
+    class: [box; column]
+    style.fill: "#e2ece2"
+    style.stroke: "#145b4c"
+  }
+}
+
+display: "共通　描画結果をまとめて\n画面に表示する" {
+  class: [box; shared]
+}
+
+camera -> interior -> display: {style.stroke: "#52616a"}

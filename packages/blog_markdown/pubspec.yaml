@@ -1,0 +1,7 @@
+name: blog_markdown
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+
+resolution: workspace

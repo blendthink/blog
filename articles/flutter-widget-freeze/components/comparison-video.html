@@ -1,0 +1,18 @@
+<figure class="video-comparison" data-video-comparison aria-labelledby="compare-motion">
+  <div class="video-labels"><span>A すべて Widget</span><span>B 一枚以外は画像</span></div>
+  <div class="video-viewport">
+    <video width="1408" height="460" poster="./canvas-comparison-poster.jpg" data-src="./canvas-comparison.mp4" preload="none" muted playsinline aria-label="左が A、右が B の比較映像"></video>
+  </div>
+  <div class="video-controls" hidden>
+    <button class="video-play" type="button" data-video-play aria-label="再生">
+      <svg data-play-icon aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M6 3.5 16 10 6 16.5Z"/></svg>
+      <svg data-pause-icon class="video-pause-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M5 4h3v12H5zM12 4h3v12h-3z"/></svg>
+    </button>
+    <div class="video-scrubber">
+      <input type="range" min="0" max="0" value="0" step=".001" aria-label="再生位置" disabled>
+      <span class="video-timing-mark" aria-hidden="true"></span>
+    </div>
+    <button class="video-marker" type="button" data-video-marker data-time="0.983">A の動きが遅れる場面へ</button>
+  </div>
+  <p class="video-note" role="status" data-video-status></p>
+</figure>

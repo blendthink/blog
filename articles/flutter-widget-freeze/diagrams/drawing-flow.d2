@@ -1,0 +1,15 @@
+direction: right
+
+classes: {
+  step: {
+    style.fill: "#e2ece2"
+    style.stroke: "#145b4c"
+    style.border-radius: 8
+  }
+}
+
+build: build {class: step}
+layout: layout {class: step}
+paint: paint {class: step}
+
+build -> layout -> paint

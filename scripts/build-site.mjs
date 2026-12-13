@@ -19,16 +19,16 @@ const demos = [
 const article = '/articles/flutter-widget-freeze/';
 const bootstrap = '<script src="flutter_bootstrap.js" async></script>';
 
-async function flutter(cwd, command) {
+async function run(executable, cwd, command) {
   await new Promise((resolve, reject) => {
-    const child = spawn('flutter', command, {
+    const child = spawn(executable, command, {
       cwd,
       stdio: ['ignore', process.stderr, process.stderr],
     });
     child.once('error', reject);
     child.once('exit', code => {
       if (code === 0) resolve();
-      else reject(new Error(`flutter ${command.join(' ')} failed in ${cwd} (exit ${code})`));
+      else reject(new Error(`${executable} ${command.join(' ')} failed in ${cwd} (exit ${code})`));
     });
   });
 }
@@ -40,8 +40,8 @@ for (const {source, slug} of demos) {
   const href = `/demos/${slug}/`;
   const directory = join(demoBuildRoot, slug);
   if (!args.includes('--stage-only')) {
-    await flutter(project, ['pub', 'get', '--enforce-lockfile', ...(args.includes('--offline') ? ['--offline'] : [])]);
-    await flutter(project, [
+    await run('flutter', project, ['pub', 'get', '--enforce-lockfile', ...(args.includes('--offline') ? ['--offline'] : [])]);
+    await run('flutter', project, [
       'build', 'web', '--release', '--no-pub', '--base-href', href,
       '--no-web-resources-cdn', '--pwa-strategy=none', '--output', directory,
     ]);
@@ -55,7 +55,7 @@ for (const {source, slug} of demos) {
 
 const output = await mkdtemp(join(buildRoot, 'blog-'));
 await cp(join(root, 'site'), output, {recursive: true});
-await cp(join(root, 'articles', 'flutter-widget-freeze'), join(output, article.slice(1)), {recursive: true});
+await run('dart', root, ['run', 'tool/build_blog.dart', output]);
 for (const {slug, directory, html} of builds) {
   const target = join(output, 'demos', slug);
   await cp(directory, target, {

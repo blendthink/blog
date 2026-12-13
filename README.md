@@ -9,14 +9,32 @@ Interactive technical blog powered by Flutter and Dart.
 
 ## 最初の記事のプレビュー
 
-本文と4つのデモをビルドし、[記事を開く](http://127.0.0.1:8000/articles/flutter-widget-freeze/)。
+Jaspr でトップと記事の HTML を生成し、D2 の図を SVG に変換します。Flutter Web のデモも同じ公開ディレクトリにまとめます。[記事を開く](http://127.0.0.1:8000/articles/flutter-widget-freeze/)。
 
 ```sh
+MISE_LOCKED_SCOPES=project mise install --locked d2
+mise exec -- dart pub get --enforce-lockfile
 site_dir=$(mise exec -- node scripts/build-site.mjs)
 python3 -m http.server 8000 --bind 127.0.0.1 --directory "$site_dir"
 ```
 
 本文や CSS の編集後は `--stage-only` を指定してデモのリリースビルドを再利用できます。
+
+## 記事を書く
+
+`articles/<slug>/index.md` の先頭に `title`、`description`、`published`（YYYY-MM-DD）、`readingTime` を書きます。必要な記事だけ `scripts` に同じディレクトリの JS ファイル名を指定します。記事一覧・記事ヘッダー・共有用メタデータはこの情報から生成します。
+
+本文は `## はじめに {#introduction}` のように共通の目次に載せる見出しに ID を付けます。段落、見出し、強調、リンク、画像、リスト、引用、表、言語付きコードフェンスは pub workspace 内の `packages/blog_markdown` で変換します。表は行の両端をパイプで囲み、列の区切り行には `---` を使います。
+
+図は記事ディレクトリの `diagrams/<name>.d2` に作成し、次のように参照します。
+
+```markdown
+:::diagram drawing-flow|build、layout、paint の順に処理する
+付箋の中身が画面に出るまで
+:::
+```
+
+折りたたみは `:::details ID|タイトル`、操作デモは `:::demo ID|タイトル` として本文を書き、`:::` で閉じます。比較映像など記事固有の HTML は `components/<name>.html` に置き、`:::component <name>` と閉じ行で呼び出します。
 
 ## Flutter SDK
 

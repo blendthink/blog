@@ -1,17 +1,13 @@
 const comparison = document.querySelector('[data-video-comparison]');
-const file = comparison.querySelector('[data-video-file]');
-const player = comparison.querySelector('[data-video-player]');
-const video = player.querySelector('video');
-const play = player.querySelector('[data-video-play]');
-const scrubber = player.querySelector('input[type=range]');
+const video = comparison.querySelector('video');
+const play = comparison.querySelector('[data-video-play]');
+const scrubber = comparison.querySelector('input[type=range]');
 const status = comparison.querySelector('[data-video-status]');
-const sides = [...player.querySelectorAll('[data-video-select]')];
-const marker = player.querySelector('[data-video-marker]');
+const marker = comparison.querySelector('[data-video-marker]');
 let loading = false;
 let videoUrl;
 
-player.querySelector('.video-controls').hidden = false;
-player.querySelector('.video-side-controls').hidden = false;
+comparison.querySelector('.video-controls').hidden = false;
 
 function seek(time) {
   if (!Number.isFinite(video.duration)) return;
@@ -42,7 +38,7 @@ async function loadVideo() {
   loading = true;
   status.textContent = '比較映像を読み込んでいます。';
   try {
-    const response = await fetch(file.href);
+    const response = await fetch(video.dataset.src);
     if (!response.ok) throw new Error('Could not fetch the comparison video.');
     if (videoUrl) URL.revokeObjectURL(videoUrl);
     videoUrl = URL.createObjectURL(await response.blob());
@@ -70,15 +66,22 @@ play.addEventListener('click', async () => {
   try {
     await video.play();
   } catch {
-    status.textContent = '再生できませんでした。もう一度再生するか、映像ファイルを開けます。';
+    status.textContent = '再生できませんでした。もう一度お試しください。';
   }
 });
 
+function updatePlaybackButton() {
+  const playing = !video.paused && !video.ended;
+  play.classList.toggle('is-playing', playing);
+  play.setAttribute('aria-label', playing ? '一時停止' : '再生');
+}
+
 video.addEventListener('play', () => {
-  play.textContent = '一時停止';
+  updatePlaybackButton();
   status.textContent = '';
 });
-video.addEventListener('pause', () => { play.textContent = '再生'; });
+video.addEventListener('pause', updatePlaybackButton);
+video.addEventListener('ended', updatePlaybackButton);
 video.addEventListener('error', () => {
   status.textContent = '比較映像を読み込めませんでした。もう一度試せます。';
 });
@@ -98,12 +101,3 @@ marker.addEventListener('click', async () => {
   video.pause();
   seek(Number(marker.dataset.time));
 });
-
-for (const side of sides) {
-  side.addEventListener('click', () => {
-    player.dataset.videoPlayer = side.dataset.videoSelect;
-    for (const option of sides) {
-      option.setAttribute('aria-pressed', String(option === side));
-    }
-  });
-}
