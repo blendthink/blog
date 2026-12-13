@@ -1,3 +1,5 @@
 /.cloudflare/
 /.wrangler/
 /node_modules/
+
+/build/

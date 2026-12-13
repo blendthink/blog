@@ -10,6 +10,8 @@
 
 最初の比較は Flutter 単独と静的 HTML ＋ `iframe` で行う。Flutter 公式の埋め込み API で複数ビューが 1 つのエンジンを共有できるため、複数デモの運用コストを測る段階で埋め込みビューを試す。初回は両候補で同じ JS ビルドとデモを使い、Wasm や配信方式の比較は測定条件を分ける。 [Flutter Web の埋め込み](https://docs.flutter.dev/platform-integration/web/embedding-flutter-web) · [Flutter Web の初期化](https://docs.flutter.dev/platform-integration/web/initialization)
 
+最初の記事は `/articles/flutter-widget-freeze/` に置き、同一オリジンの `iframe` を起動操作で 1 個ずつマウントする。切り替え時に前のフレームを削除する。起動状態はフレームからの `flutter-first-frame` の通知で更新し、通知元のオリジンとフレームを照合する。Flutter の描画までの目安として `demo-first-frame`、本文の描画機会の目安として `article-visible` を記録する。 [Web の初回フレーム通知](https://chromium.googlesource.com/external/github.com/flutter/flutter/+/0748e48b3a113497b83f428047d21d29ad4ed994/engine/src/flutter/lib/web_ui/lib/src/engine/platform_dispatcher.dart)
+
 ## 描画方式
 
 無限キャンバスの同じ場面で、Widget を表示し続ける場合、`RepaintBoundary` を使う場合、`SnapshotWidget` を使う場合、独立した描画パイプラインで生成した画像へ切り替える場合を比較する。`RepaintBoundary.toImage` は描画済みの境界から画像を取得する方式として別途試す。Raster Cache はエンジンの最適化として観察し、アプリが保持するスナップショット画像とは計測項目を分ける。 [RepaintBoundary](https://api.flutter.dev/flutter/widgets/RepaintBoundary-class.html) · [toImage](https://api.flutter.dev/flutter/rendering/RenderRepaintBoundary/toImage.html) · [SnapshotWidget](https://api.flutter.dev/flutter/widgets/SnapshotWidget-class.html)
@@ -47,7 +49,8 @@ await controller.freeze(() async {
 | `experiments/initial_load/` | 本文の表示とデモ起動を比較する試作 |
 | `experiments/offscreen_canvas/` | 独立した描画パイプラインと画像切り替えの試作 |
 | `experiments/` | 描画方式など、採用前の技術検証 |
-| `articles/`（候補） | 記事本文、メタデータ、図版 |
+| `articles/` | 記事本文、メタデータ、図版、デモの起動処理 |
+| `site/` | ブログのトップページ |
 | `demos/infinite_canvas/` | タイルの編集と凍結を試せる無限キャンバス |
 | `demos/card_table/` | 待機札の凍結と、解凍した札のドラッグを試せるカードテーブル |
 | `demos/document_editor/` | ページの凍結と、カーソル位置を保った編集再開を試せるエディター |

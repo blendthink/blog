@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5ed">
+  <title>Flutter の Widget を凍結・解凍する | blendthink</title>
+  <meta name="description" content="Flutter の Widget を画像に切り替える描画技術を、無限キャンバス、カード、エディター、地図で試す。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Flutter の Widget を凍結・解凍する">
+  <meta property="og:description" content="4つのデモと実測で、Widget と画像を切り替える Flutter の描画技術を比較する。">
+  <meta property="og:url" content="https://blog.blendthink.dev/articles/flutter-widget-freeze/">
+  <link rel="canonical" href="https://blog.blendthink.dev/articles/flutter-widget-freeze/">
+  <link rel="stylesheet" href="./article.css">
+  <script type="module" src="./demos.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell site-nav">
+      <a class="wordmark" href="/">blendthink</a>
+      <nav aria-label="記事内の移動">
+        <a href="#methods">描画方式</a>
+        <a href="#results">計測結果</a>
+        <a href="#demos">デモ</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="article">
+    <article>
+      <header class="shell hero">
+        <div>
+          <h1>Flutter の Widget を<br class="wide-break">凍結・解凍する</h1>
+          <p>編集できる Widget を画像に切り替えると、パンやズーム中の描画はどう変わるのか。描画の仕組みと実測を、4 つのデモで確かめます。</p>
+          <a class="primary" href="#demos">デモを試す <span aria-hidden="true">↓</span></a>
+        </div>
+        <figure class="hero-diagram">
+          <div class="diagram-nodes" aria-hidden="true">
+            <div class="diagram-card diagram-live"><i></i><i></i><i></i><i></i></div>
+            <div class="diagram-arrow">→</div>
+            <div class="diagram-card diagram-frozen"><i></i><i></i><i></i><i></i></div>
+          </div>
+          <figcaption><span>操作できる Widget</span><span>描画済みの画像</span></figcaption>
+        </figure>
+      </header>
+
+      <div class="shell article-grid">
+        <aside class="contents" aria-label="目次">
+          <p>目次</p>
+          <a href="#methods">描画方式の違い</a>
+          <a href="#pipeline">独立した描画パイプライン</a>
+          <a href="#results">フレーム時間とメモリ</a>
+          <a href="#demos">4 つのデモ</a>
+          <a href="#loading">記事の初期ロード</a>
+        </aside>
+        <div class="article-body">
+          <section id="methods">
+            <h2>描画方式の違い</h2>
+            <p>タイルをズームするとき、タイルの色や中身は変わらなくても、画面に描く処理は続きます。編集しない間はタイルの見た目を画像にして、画像の外側でパンやズームを扱えます。ここでは、表示を画像に切り替えることを「凍結」、Widget を戻して操作を再開することを「解凍」と呼びます。</p>
+            <dl class="methods">
+              <div><dt><code>RepaintBoundary</code></dt><dd>描画をレイヤーで分離する。タイルの描画コマンドを再利用でき、子 Widget は操作できる状態を保つ。</dd></div>
+              <div><dt>Raster Cache</dt><dd>ラスタライズ済みのレイヤーや描画リストをエンジンが再利用する機構。今回の Flutter 3.50.3 の Web / CanvasKit ではこの経路を使わず、<code>RepaintBoundary</code> が再利用したのは <code>SkPicture</code> の描画コマンドだった。</dd></div>
+              <div><dt><code>SnapshotWidget</code></dt><dd>子の見た目を画像にして描画する。表示を切り替えている間も、子の Widget ツリーは残る。</dd></div>
+              <div><dt><code>RepaintBoundary.toImage</code></dt><dd>ペイント済みの境界を画像化する。取得した画像を <code>RawImage</code> に渡し、表示中のツリーと入れ替えられる。</dd></div>
+              <div><dt>独立した描画パイプライン</dt><dd>画像化したい Widget を表示ツリーとは別に構築して描画する。画面外のカードやページにも使える。</dd></div>
+            </dl>
+            <p class="references"><a href="https://api.flutter.dev/flutter/widgets/RepaintBoundary-class.html">RepaintBoundary</a> · <a href="https://api.flutter.dev/flutter/rendering/RenderRepaintBoundary/toImage.html">toImage</a> · <a href="https://api.flutter.dev/flutter/widgets/SnapshotWidget-class.html">SnapshotWidget</a> · <a href="https://github.com/blendthink/blog/tree/main/experiments/offscreen_canvas#raster-cache-と描画の再利用">描画トレース</a></p>
+          </section>
+
+          <section id="pipeline">
+            <h2>独立した描画パイプライン</h2>
+            <p>表示する Widget と同じデータから、キャプチャー用の Widget を作ります。別の <code>BuildOwner</code> にマウントし、<code>PipelineOwner</code> で固定サイズのレイアウトとペイントを行い、境界を <code>ui.Image</code> に変換します。画面外のツリーに必要な <code>Directionality</code> などは明示して渡します。</p>
+            <ol class="pipeline">
+              <li>データから別ツリーを構築</li>
+              <li>固定サイズでペイント</li>
+              <li>画像を表示してツリーを破棄</li>
+            </ol>
+            <p>画像が保存するのは見た目です。編集データやカーソル位置は Widget の外で持ちます。解凍したら保持していた状態を入力欄へ渡し、描画後にフォーカスを戻します。内容・サイズ・ピクセル比が変わる場合は古い画像を破棄します。</p>
+            <p>デモでは、画像の所有と非同期の切り替えを <code>FreezeController</code> に、表示の切り替えを <code>FreezeView</code> に任せています。生成中に解凍した場合は、その後届いた画像を破棄します。</p>
+            <p class="references"><a href="https://github.com/blendthink/blog/tree/main/packages/freeze_frame">共通 API の実装</a> · <a href="https://api.flutter.dev/flutter/rendering/PipelineOwner-class.html">PipelineOwner</a></p>
+          </section>
+
+          <section id="results">
+            <h2>フレーム時間とメモリ</h2>
+            <p>6,144 タイルを同じ軌道でパン・ズームした例です。各条件を 3 回実行し、画像を使う方式では 1× の画像を操作開始前に生成しました。環境は Apple M2、Flutter 3.50.3 の JS / CanvasKit リリース版、ヘッドレス Chrome 159、1,000 × 720、DPR 1 です。</p>
+            <div class="table-wrap" role="region" aria-label="描画方式の計測結果" tabindex="0">
+              <table>
+                <caption>6,144 タイル、画像は 1×</caption>
+                <thead><tr><th scope="col">方式</th><th scope="col">フレーム間隔 p95</th><th scope="col">メインスレッド</th><th scope="col">JS ヒープ</th><th scope="col">GPU 増加量</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">Widget</th><td>16.7 ms</td><td>13.49 ms/フレーム</td><td>17.39 MiB</td><td>29.1 MiB</td></tr>
+                  <tr><th scope="row">RepaintBoundary</th><td>16.8 ms</td><td>5.27 ms/フレーム</td><td>17.47 MiB</td><td>26.9 MiB</td></tr>
+                  <tr><th scope="row">SnapshotWidget</th><td>16.8 ms</td><td>2.10 ms/フレーム</td><td>17.43 MiB</td><td>30.7 MiB</td></tr>
+                  <tr><th scope="row">toImage</th><td>16.8 ms</td><td>1.93 ms/フレーム</td><td>9.27 MiB</td><td>36.7 MiB</td></tr>
+                  <tr><th scope="row">独立凍結</th><td>16.7 ms</td><td>2.00 ms/フレーム</td><td>9.26 MiB</td><td>32.2 MiB</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>今回の環境では各方式ともフレーム間隔は約 16.7 ms でした。画像に入れ替えると、メインスレッドの処理に余裕ができ、元のタイルツリーを外した 2 方式では JS ヒープも減りました。6,144 タイルでは同じ比率での初回画像生成が <code>toImage</code> の方が約 15〜16 ms 短く、96〜1,536 タイルでは独立凍結の方が短い結果でした。</p>
+            <p>非圧縮 RGBA の画像容量は、同じ論理サイズで 1× から 3× にすると 9 倍になります。今回 3× で画像を描く 3 方式の GPU 増加量は 91.4〜97.5 MiB でした。GPU の値は空ページとの差で、Chrome の合成や共有リソースを含みます。フレーム間隔は <code>requestAnimationFrame</code> の近似値、JS ヒープは GC 後の値です。CanvasKit の Wasm 線形メモリ容量は全 132 試行で 32 MiB でした。</p>
+            <p class="references"><a href="https://github.com/blendthink/blog/tree/main/experiments/offscreen_canvas#パン・ズームの比較">全 44 条件の結果と再計測手順</a></p>
+          </section>
+
+          <section id="demos">
+            <h2>4 つのデモで試す</h2>
+            <p>同時に開けるデモは 1 つです。別のデモへ切り替えると、その前の操作状態はリセットされます。</p>
+
+            <section class="demo" data-demo="infinite-canvas" aria-labelledby="canvas-title">
+              <h3 id="canvas-title">無限キャンバス</h3>
+              <p>タイルのタイトルや色を編集して凍結します。パン・ズームで画面外へ動かして戻り、解凍して編集を続けてみてください。</p>
+              <div class="demo-actions"><button class="demo-button" type="button" hidden>デモを起動</button><a class="demo-direct" href="/demos/infinite-canvas/" target="_blank" rel="noopener">別タブで開く ↗</a></div>
+              <p class="demo-status" role="status"></p><div class="demo-mount"></div>
+            </section>
+            <section class="demo" data-demo="card-table" aria-labelledby="cards-title">
+              <h3 id="cards-title">カードゲーム</h3>
+              <p>手札から一枚を選ぶと、そのカードが解凍されて場へドラッグできます。カードを手札に戻すと再び凍結します。</p>
+              <div class="demo-actions"><button class="demo-button" type="button" hidden>デモを起動</button><a class="demo-direct" href="/demos/card-table/" target="_blank" rel="noopener">別タブで開く ↗</a></div>
+              <p class="demo-status" role="status"></p><div class="demo-mount"></div>
+            </section>
+            <section class="demo" data-demo="document-editor" aria-labelledby="editor-title">
+              <h3 id="editor-title">ドキュメントエディター</h3>
+              <p>本文を編集し、カーソルを文の途中に置きます。別のページを編集してから元のページを解凍すると、その位置から入力を続けられます。</p>
+              <div class="demo-actions"><button class="demo-button" type="button" hidden>デモを起動</button><a class="demo-direct" href="/demos/document-editor/" target="_blank" rel="noopener">別タブで開く ↗</a></div>
+              <p class="demo-status" role="status"></p><div class="demo-mount"></div>
+            </section>
+            <section class="demo" data-demo="interactive-map" aria-labelledby="map-title">
+              <h3 id="map-title">インタラクティブな地図</h3>
+              <p>凍結した地図をパン・ズームし、マーカーを選んで詳細を開きます。選んだマーカーは解凍され、地図の位置と倍率は保たれます。</p>
+              <div class="demo-actions"><button class="demo-button" type="button" hidden>デモを起動</button><a class="demo-direct" href="/demos/interactive-map/" target="_blank" rel="noopener">別タブで開く ↗</a></div>
+              <p class="demo-status" role="status"></p><div class="demo-mount"></div>
+            </section>
+          </section>
+
+          <section id="loading">
+            <h2>記事の初期ロード</h2>
+            <p>別のカウンターデモを使った Cloudflare 配信の比較では、初回の本文表示の近似値は Flutter 本文版で 4,806 ms、静的 HTML 版で 125 ms でした。静的 HTML 版ではボタンを押すまで Flutter リクエストは 0 件で、起動操作からカウンター操作の確認までは 4,877 ms でした。下り 5 Mbps、上り 1 Mbps、応答遅延 100 ms の試験での中央値です。</p>
+            <p>この記事も、本文は静的 HTML として配信し、選んだデモだけを <code>iframe</code> で読み込みます。本文が読めるまでの時間と、起動操作からデモが描画されるまでの時間は、それぞれ別に確認します。</p>
+            <p class="references"><a href="https://github.com/blendthink/blog/tree/main/experiments/initial_load#cloudflare-workers-static-assets-での検証">初期ロードの比較検証</a></p>
+          </section>
+        </div>
+      </div>
+    </article>
+  </main>
+  <footer class="shell footer"><a class="wordmark" href="/">blendthink</a><a href="https://github.com/blendthink/blog">ソースコード</a></footer>
+</body>
+</html>

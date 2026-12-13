@@ -7,6 +7,17 @@ Interactive technical blog powered by Flutter and Dart.
 
 [無限キャンバスのデモ](demos/infinite_canvas/README.md) · [カードゲームのデモ](demos/card_table/README.md) · [ドキュメントエディターのデモ](demos/document_editor/README.md) · [インタラクティブな地図のデモ](demos/interactive_map/README.md)
 
+## 最初の記事のプレビュー
+
+本文と4つのデモをビルドし、[記事を開く](http://127.0.0.1:8000/articles/flutter-widget-freeze/)。
+
+```sh
+site_dir=$(mise exec -- node scripts/build-site.mjs)
+python3 -m http.server 8000 --bind 127.0.0.1 --directory "$site_dir"
+```
+
+本文や CSS の編集後は `--stage-only` を指定してデモのリリースビルドを再利用できます。
+
 ## Flutter SDK
 
 `mise.toml` で Flutter stable を固定しています。同梱の Dart も mise 経由で使用します。`mise.lock` の配布 URL と SHA-256 を使ってインストールします。
