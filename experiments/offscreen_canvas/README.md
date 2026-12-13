@@ -111,6 +111,17 @@ Apple M2、macOS 27.2.1、Flutter 3.50.3、JS リリース版（CanvasKit、`--n
 
 Chrome DevTools Protocol の screencast を、Flutter の計測区間の開始時刻に合わせて切り出し、元の再生時間を保って左右に配置した。印は、同じカメラ区間で Flutter のフレームコールバック間隔が 33.5 ms と 16.7 ms だった箇所を指す。これは画面にピクセルが表示された時刻の測定ではなく、収録中の 1 回分の観測値。映像は 60 fps で、収録時刻に対応する画像を選んでいる。
 
+### 無限キャンバスの工程別計測
+
+同じカメラ経路を Flutter 3.50.3 の JS / CanvasKit プロファイル版で再生し、Chrome の Performance Observer で Flutter のタイムラインを収集した。ビルド指定は `--profile --no-pub --no-web-resources-cdn --pwa-strategy=none --dart-define=CANVAS_RECORDING=true`。MacBook Air（Apple M2、macOS 27.2.1）で、新規プロファイルのヘッドレス Chrome 159.0.8154.58、1,000 × 570、DPR 1 を使用し、localhost から HTTP で配信した。
+
+各方式をウォームアップし、19〜70 地点目の 51 フレームを 5 試行ずつ集計した。`layout` の中で実行された `build` は重複計上を避けるため `layout` から除外した。下表は各方式 255 フレームの中央値（ms）。画像生成は再生前に行い、GPU の描画完了時間は測っていない。
+
+| 方式 | build | layout | paint | Flutter のフレーム処理全体 |
+| --- | ---: | ---: | ---: | ---: |
+| すべて Widget | 9.4 | 0.2 | 7.4 | 17.7 |
+| 一枚以外は画像 | 5.4 | 0.2 | 5.5 | 11.6 |
+
 ## Raster Cache と描画の再利用
 
 Flutter 3.50.3 の JS / CanvasKit ビルド（エンジン `95122026668d749d712dbdb069255e7385e5029f`）で確認した。Flutter の Raster Cache はレイヤーや描画リストをラスタライズした結果を保持する仕組み。CanvasKit 版にあった `raster_cache.dart` は Web 描画フロントエンドの統合で削除されている。検証した版の Web エンジンでは、`LayerTree.preroll` が境界を処理し、`PaintVisitor.visitPicture` がピクチャーを描画する。この経路には Raster Cache の登録・検索・ヒット時の画像描画がない。 [Flutter 3.38 のリリースノート](https://docs.flutter.dev/release/release-notes/release-notes-3.38.0) · [Web の LayerTree](https://flutter.googlesource.com/mirrors/flutter/+/refs/heads/flutter-3.42-candidate.0/engine/src/flutter/lib/web_ui/lib/src/engine/layer/layer_tree.dart)

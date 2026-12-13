@@ -62,7 +62,7 @@ A も B も、画面を更新するたびに同じ経路を 1 地点ずつ進み
 この収録では、A が次の地点へ進むまで約 33 ms かかる区間が 23 回ありました。B の約 17 ms との差が積み上がり、**B が先に止まってから A が追いつくまでに約 0.38 秒**かかりました。上のボタンで移動する約 0.98 秒は、差が広がっている途中です。
 
 :::references
-図と表は、カメラを更新する Flutter のフレームコールバック間隔を使っています。工程ごとの処理時間は、後の「[追加計測：build と paint の時間](#phase-timing)」で扱います。B の画像は再生前に準備しています。[収録条件と計測方法](https://github.com/blendthink/blog/tree/main/experiments/offscreen_canvas#記事の無限キャンバスの比較映像)
+図と表は、カメラを更新する Flutter のフレームコールバック間隔を使っています。フレームの中で何に時間がかかったかは、後の「[工程ごとの処理時間](#phase-timing)」で比べます。[収録条件と計測方法](https://github.com/blendthink/blog/tree/main/experiments/offscreen_canvas#記事の無限キャンバスの比較映像)
 :::
 
 ## なぜ差が出たのか {#why}
@@ -76,49 +76,34 @@ A も B も、画面を更新するたびに同じ経路を 1 地点ずつ進み
 
 では、付箋の中身を画像に置き換えると、Flutter のどの処理が短くなるのでしょうか？
 
-### Flutter が扱う対象はどう変わるのか
+### Flutter が画面を描くまでの流れ
 
 :::diagram drawing-flow|build、layout、paint の順に処理する
 build → layout → paint
 :::
 
-1. **build** では、A は文字やタグを含む Widget に対応する `Element` を作成・更新します。B は付箋の中身を画像一つで表します。
-2. **layout** では、A は必要に応じて `RenderObject` が文字やタグの大きさと配置を決めます。B は画像を表示する大きさを決めます。画像の中の文字やタグの配置は、画像を作った時点で決まっています。
-3. **paint** では、どちらも付箋の中身を描く命令を記録します。A では背景や文字などを描き、B では準備済みの画像を枠に描きます。
+1. **build** で、Widget の定義をもとに表示ツリーを作るか、すでにあるツリーを更新します。
+2. **layout** で、各要素の大きさと配置を決めます。
+3. **paint** で、決まった位置に文字や画像などを描くための命令を記録します。
 
 :::references
 [Flutter の描画とレイアウトのしくみ](https://docs.flutter.dev/resources/architectural-overview#rendering-and-layout)
 :::
 
-### 追加計測：build と paint の時間 {#phase-timing}
+### 工程ごとの処理時間 {#phase-timing}
 
-映像の収録とは別に、同じカメラ操作を Flutter のプロファイル版で5回再生しました。映像で示した約33 ms と約17 msは**次のフレーム更新までの間隔**です。ここでは、差が広がった19〜70地点目で、**1フレームの中で各工程にかかった時間**を比べます。
+同じカメラ操作で、差が広がった19〜70地点目を比べます。表は **1フレームの中で各工程にかかった時間の中央値**です。映像の約33 ms・約17 msは、次のフレーム更新までの間隔を示しています。
 
-:::image canvas-phase-times.svg|440|282|1フレームあたりの中央値。build は A が9.4 ms、B が5.4 msで、B が4.0 ms短い。paint は A が7.4 ms、B が5.5 msで、B が1.9 ms短い。
-19〜70地点目の5試行。A はすべて Widget、B は選んだ一枚以外を画像で表示。
-:::
+| 工程 | A すべて Widget | B 一枚以外は画像 |
+| --- | --- | --- |
+| `build` | 9.4 ms | 5.4 ms |
+| `layout` | 0.2 ms | 0.2 ms |
+| `paint` | 7.4 ms | 5.5 ms |
+| **Flutter のフレーム処理全体** | **17.7 ms** | **11.6 ms** |
 
-B では、**`build` が 4.0 ms、`paint` が 1.9 ms 短くなりました**。文字やタグを含むツリーを組み立てる時間と、描画命令を作る時間に差が出ました。`layout` の中央値は A・B ともに 0.2 ms でした。
+B で短くなったのは、主に **`build`（4.0 ms）と `paint`（1.9 ms）** でした。準備済みの画像を使い回すことで、再生中に文字やタグのツリーを扱う仕事と、それらを描く命令を作る仕事が減ります。B の画像は再生前に作っているため、その時間は表の所要時間に含まれません。
 
-画面が 60 Hz で更新されるとき、更新の間隔は約 16.7 ms です。追加計測では、Flutter のフレーム処理全体の中央値が **A は 17.7 ms、B は 11.6 ms** でした。次の更新に間に合わない回が重なると、映像の A のように、次の地点へ進むまで約 33 ms かかる区間が現れます。映像中の個々のフレームの内訳を知るには、収録時の工程別データが必要です。
-
-:::details |追加計測の条件
-MacBook Air（Apple M2、macOS 27.2.1）で、Flutter 3.50.3 の JS / CanvasKit プロファイル版を使用しました。ビルド指定は `--profile --no-pub --no-web-resources-cdn --pwa-strategy=none --dart-define=CANVAS_RECORDING=true` です。
-
-ヘッドレス Chrome 159.0.8154.58 を新規プロファイルで起動し、1,000 × 570、DPR 1、localhost の HTTP で計測しました。各方式をウォームアップしてから、19→70 地点目の51フレームを5試行ずつ、計255フレームずつ集計しました。
-
-`layout` から、その途中で実行された `build` の時間を除いています。工程の値はそれぞれの中央値です。B の画像は再生前に生成しており、図は再生中の Flutter タイムライン上の処理時間を示します。GPU の描画完了時間は計測範囲外です。
-:::
-
-### B の画像はいつ作るのか
-
-:::diagram freeze-flow|画面外で付箋を描き、toImage() で画像にして、RawImage で表示する
-B では、付箋の中身を画像に差し替えます
-:::
-
-画面外で付箋を描き、`toImage()` で `ui.Image` を取り出します。それを `RawImage` で元の枠に表示します。付箋の位置やタップを扱う枠は両方式で共通です。[画面外で描くコードを見る](#pipeline)
-
-## 付箋を選んで編集する {#demos}
+## 無限キャンバスを動かしてみる {#demos}
 
 デモで「表示：すべて Widget」を押して画像表示に切り替え、付箋を一枚編集してから別の付箋を選んでみてください。画像に戻ったあとも、変更した文字が残ります。
 
@@ -133,7 +118,7 @@ B では、付箋の中身を画像に差し替えます
 
 :::details pipeline|実装では、画面外でどう画像を作る？
 
-`captureOffscreen()` では、画面用とは別に `BuildOwner` と `PipelineOwner` を用意し、渡された `_TileFace` をレイアウトしてペイントします。そこから取り出した画像を `FreezeController` が保持し、`FreezeView` が付箋の枠の内側を切り替えます。
+`captureOffscreen()` では、画面用とは別に `BuildOwner` と `PipelineOwner` を用意し、渡された `_TileFace` をレイアウトしてペイントします。`toImage()` で取り出した `ui.Image` を `FreezeController` が保持し、`FreezeView` が付箋の枠の内側を切り替えます。
 
 ```dart
 await controller.freeze(() => captureOffscreen(
