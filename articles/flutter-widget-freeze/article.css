@@ -246,7 +246,6 @@ code { font-size: .86em; overflow-wrap: anywhere; }
   border: 1px solid var(--line);
   border-radius: 9px;
 }
-.video-comparison .primary { margin-top: 12px; }
 .video-comparison figcaption { margin-bottom: 12px; }
 .video-comparison figcaption p, .video-note { color: var(--muted); font-size: .86rem; }
 .video-viewport { overflow: hidden; border-radius: 6px; background: #101a27; }

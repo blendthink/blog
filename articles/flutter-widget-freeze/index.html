@@ -80,26 +80,25 @@
                 <h3>A と B の動きを見比べる</h3>
                 <p>PC では左が A、右が B です。スマホでは同じ再生時刻のまま A/B を切り替えられます。</p>
               </figcaption>
-              <a class="primary" data-video-start href="./canvas-comparison.mp4">比較映像を再生</a>
-              <div data-video-player="widget" hidden>
-                <div class="video-side-controls" role="group" aria-label="表示する映像">
+              <div data-video-player="widget">
+                <div class="video-side-controls" role="group" aria-label="表示する映像" hidden>
                   <button type="button" data-video-select="widget" aria-pressed="true">A すべて Widget</button>
                   <button type="button" data-video-select="image" aria-pressed="false">B 一枚以外は画像</button>
                 </div>
                 <div class="video-labels" aria-hidden="true"><span>A すべて Widget</span><span>B 一枚以外は画像</span></div>
                 <div class="video-viewport">
-                  <video width="1408" height="460" preload="none" muted playsinline aria-label="無限キャンバスの A/B 比較"></video>
+                  <video width="1408" height="460" poster="./canvas-comparison-poster.jpg" preload="metadata" muted playsinline aria-label="無限キャンバスの A/B 比較"></video>
                 </div>
-                <div class="video-controls">
+                <div class="video-controls" hidden>
                   <button type="button" data-video-play>再生</button>
                   <label class="video-scrubber">
                     <input type="range" min="0" max="0" value="0" step=".001" aria-label="再生位置" disabled>
                     <span class="video-timing-mark" aria-hidden="true"></span>
                   </label>
-                  <button type="button" data-video-marker data-time="0.983" disabled>0.98 秒の印へ移動</button>
+                  <button type="button" data-video-marker data-time="0.983">0.98 秒の印へ移動</button>
                 </div>
                 <p class="video-note">印は、A の更新間隔が長くなった場面に付けています。</p>
-                <p class="video-note"><a href="./canvas-comparison.mp4">映像ファイルを開く</a></p>
+                <p class="video-note"><a data-video-file href="./canvas-comparison.mp4">映像ファイルを開く</a></p>
               </div>
               <p class="video-note" role="status" data-video-status></p>
             </figure>
