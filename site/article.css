@@ -317,7 +317,7 @@ code { font-size: .86em; overflow-wrap: anywhere; }
   border-radius: 50%;
   border: 1px solid var(--line);
 }
-.author-name { font-size: clamp(1.7rem, 5vw, 3rem); }
+.author-name { font-size: 1.25rem; }
 .author-name span {
   display: block;
   color: var(--muted);
