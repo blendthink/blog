@@ -209,7 +209,9 @@ code { font-size: .86em; overflow-wrap: anywhere; }
 }
 .link-card-domain img { flex: none; object-fit: contain; }
 .article-photo {
+  inline-size: min(100%, var(--photo-max-width, 100%));
   margin-block: 18px;
+  margin-inline: auto;
 }
 .article-photo img {
   display: block;

@@ -192,14 +192,23 @@ Future<BlogPost> stagePost(
         );
       },
       'image': (argument, body) {
-        final [file, width, height, alt] = _arguments(argument, 4);
+        final fields = argument.split('|');
+        if (fields.length < 4 || fields.length > 5) {
+          throw FormatException('Invalid image: $argument');
+        }
+        final [file, width, height, alt, ...optional] = fields;
+        final maxWidth = optional.singleOrNull;
         if (!RegExp(r'^[a-z0-9-]+\.(jpg|jpeg|png|webp|svg)$').hasMatch(file) ||
             !File('${output.path}/$file').existsSync() ||
             !_dimensions.hasMatch(width) ||
-            !_dimensions.hasMatch(height)) {
+            !_dimensions.hasMatch(height) ||
+            (maxWidth != null && !_dimensions.hasMatch(maxWidth))) {
           throw FormatException('Invalid image: $argument');
         }
-        return '<figure class="article-photo"><img src="./$file" width="$width" height="$height"'
+        final size = maxWidth == null
+            ? ''
+            : ' style="--photo-max-width: ${maxWidth}px"';
+        return '<figure class="article-photo"$size><img src="./$file" width="$width" height="$height"'
             ' decoding="async" alt="${escape(alt)}"><figcaption>$body</figcaption></figure>';
       },
       'diagram': (argument, body) {
