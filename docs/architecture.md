@@ -2,7 +2,7 @@
 
 ## 本文とデモの配信
 
-ブログトップと記事は Jaspr でビルド時に静的 HTML へ生成する。記事本文は pub workspace 内の `blog_markdown` で変換し、公開日と概要は記事の Markdown から一覧と記事ヘッダーに反映する。D2 の図はビルド時に SVG へ変換する。
+ブログトップ、種類別一覧、投稿ページは Jaspr でビルド時に静的 HTML へ生成する。記事・つぶやき・日記の本文は pub workspace 内の `blog_markdown` で変換し、公開日と概要は Markdown のメタデータから取得する。トップでは種類を横断して公開日の新しい順に並べる。種類別一覧の URL は `/articles/`、`/notes/`、`/diary/` とし、各投稿と固有の画像やスクリプトは `/posts/<id>/` に配信する。投稿 ID とディレクトリ名には UUID v7 をパディングなしの Base64url で表した22文字を使う。D2 の図はビルド時に SVG へ変換する。
 
 | 候補 | 構成 | 検証すること |
 | --- | --- | --- |
@@ -12,7 +12,7 @@
 
 最初の比較は Flutter 単独と静的 HTML ＋ `iframe` で行う。Flutter 公式の埋め込み API で複数ビューが 1 つのエンジンを共有できるため、複数デモの運用コストを測る段階で埋め込みビューを試す。初回は両候補で同じ JS ビルドとデモを使い、Wasm や配信方式の比較は測定条件を分ける。 [Flutter Web の埋め込み](https://docs.flutter.dev/platform-integration/web/embedding-flutter-web) · [Flutter Web の初期化](https://docs.flutter.dev/platform-integration/web/initialization)
 
-最初の記事は `/articles/flutter-infinite-canvas-performance/` に置き、同一オリジンの `iframe` を起動操作で 1 個ずつマウントする。切り替え時に前のフレームを削除する。デモ共通の `/frame-ready.js` が `flutter-first-frame` を受けて親に通知し、記事は通知元のオリジンとフレームを照合して起動状態を更新する。Flutter の描画までの目安として `demo-first-frame`、本文の描画機会の目安として `article-visible` を記録する。 [Web の初回フレーム通知](https://chromium.googlesource.com/external/github.com/flutter/flutter/+/0748e48b3a113497b83f428047d21d29ad4ed994/engine/src/flutter/lib/web_ui/lib/src/engine/platform_dispatcher.dart)
+最初の記事の旧 URL は `site/_redirects` から新しい投稿 URL に転送する。デモは同一オリジンの `iframe` を起動操作で 1 個ずつマウントする。切り替え時に前のフレームを削除する。デモ共通の `/frame-ready.js` が `flutter-first-frame` を受けて親に通知し、記事は通知元のオリジンとフレームを照合して起動状態を更新する。Flutter の描画までの目安として `demo-first-frame`、本文の描画機会の目安として `article-visible` を記録する。 [Web の初回フレーム通知](https://chromium.googlesource.com/external/github.com/flutter/flutter/+/0748e48b3a113497b83f428047d21d29ad4ed994/engine/src/flutter/lib/web_ui/lib/src/engine/platform_dispatcher.dart)
 
 ## 描画方式
 
@@ -52,7 +52,9 @@ await controller.freeze(() async {
 | `experiments/offscreen_canvas/` | 独立した描画パイプラインと画像切り替えの試作 |
 | `experiments/` | 描画方式など、採用前の技術検証 |
 | `articles/` | 記事本文、メタデータ、図版、デモの起動処理 |
-| `site/` | ブログのトップページ |
+| `notes/` | つぶやきの本文とメタデータ |
+| `diary/` | 日記の本文とメタデータ |
+| `site/` | サイト共通の CSS、JavaScript、画像 |
 | `demos/infinite_canvas/` | タイルの編集と凍結を試せる無限キャンバス |
 | `demos/card_table/` | 待機札の凍結と、解凍した札のドラッグを試せるカードテーブル |
 | `demos/document_editor/` | ページの凍結と、カーソル位置を保った編集再開を試せるエディター |

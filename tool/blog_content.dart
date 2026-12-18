@@ -1,14 +1,39 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:blog_markdown/blog_markdown.dart';
 import 'package:yaml/yaml.dart';
 
-final slugPattern = RegExp(r'^[a-z][a-z0-9-]*$');
+// A Base64url encoding of 16 bytes has four zero padding bits at the end.
+final _postIdPattern = RegExp(r'^[A-Za-z0-9_-]{21}[AQgw]$');
+final _slugPattern = RegExp(r'^[a-z][a-z0-9-]*$');
 const authorAvatarFile = 'blendthink-avatar.png';
 
-class BlogArticle {
-  BlogArticle({
-    required this.slug,
+bool isPostId(String id) {
+  if (!_postIdPattern.hasMatch(id)) return false;
+  final bytes = base64Url.decode('$id==');
+  return bytes[6] >> 4 == 7 && bytes[8] >> 6 == 2;
+}
+
+String postHref(String id) => '/posts/$id/';
+
+enum PostKind {
+  article('articles', '記事'),
+  note('notes', 'つぶやき'),
+  diary('diary', '日記');
+
+  const PostKind(this.directory, this.label);
+
+  final String directory;
+  final String label;
+
+  String get href => '/$directory/';
+}
+
+class BlogPost {
+  BlogPost({
+    required this.kind,
+    required this.id,
     required this.title,
     required this.description,
     required this.published,
@@ -17,25 +42,27 @@ class BlogArticle {
     required this.body,
   });
 
-  final String slug;
+  final PostKind kind;
+  final String id;
   final String title;
   final String description;
   final String published;
-  final String readingTime;
+  final String? readingTime;
   final List<String> scripts;
   final MarkdownPage body;
 
-  String get href => '/articles/$slug/';
+  String get href => postHref(id);
   String get year => published.substring(0, 4);
   String get monthDay =>
       '${int.parse(published.substring(5, 7))}月${int.parse(published.substring(8))}日';
 }
 
-Future<BlogArticle> stageArticle(Directory source, Directory output) async {
-  final slug = source.uri.pathSegments.where((part) => part.isNotEmpty).last;
-  if (!slugPattern.hasMatch(slug)) {
-    throw FormatException('Invalid article: $slug');
-  }
+Future<BlogPost> stagePost(
+  PostKind kind,
+  String id,
+  Directory source,
+  Directory output,
+) async {
   await output.create(recursive: true);
   final components = <String, String>{};
   final diagrams = <String, ({int width, int height})>{};
@@ -67,7 +94,7 @@ Future<BlogArticle> stageArticle(Directory source, Directory output) async {
         RegExp(r'\.d2$'),
         '',
       );
-      if (!slugPattern.hasMatch(name)) {
+      if (!_slugPattern.hasMatch(name)) {
         throw FormatException('Invalid diagram: $name');
       }
       final svg = File('${destination.path}/$name.svg');
@@ -97,12 +124,14 @@ Future<BlogArticle> stageArticle(Directory source, Directory output) async {
   final frontMatter = RegExp(
     r'^---\r?\n([\s\S]+?)\r?\n---\r?\n',
   ).firstMatch(markdown);
-  if (frontMatter == null) throw FormatException('Missing metadata: $slug');
+  if (frontMatter == null) {
+    throw FormatException('Missing metadata: ${source.path}');
+  }
   final yaml = loadYaml(frontMatter[1]!) as YamlMap;
   String field(String name) {
     final value = yaml[name];
     if (value is! String || value.trim().isEmpty) {
-      throw FormatException('Missing $name: $slug');
+      throw FormatException('Missing $name: ${source.path}');
     }
     return value;
   }
@@ -118,7 +147,7 @@ Future<BlogArticle> stageArticle(Directory source, Directory output) async {
   for (final script in scripts) {
     if (!RegExp(r'^[a-z][a-z0-9-]*\.js$').hasMatch(script) ||
         !File('${output.path}/$script').existsSync()) {
-      throw FormatException('Invalid article script: $script');
+      throw FormatException('Invalid post script: $script');
     }
   }
 
@@ -128,6 +157,22 @@ Future<BlogArticle> stageArticle(Directory source, Directory output) async {
       'notice': (_, body) => '<div class="advent-calendar">$body</div>',
       'references': (_, body) => '<div class="references">$body</div>',
       'comparison': (_, body) => '<div class="comparison-list">$body</div>',
+      'link-card': (argument, body) {
+        final card = RegExp(r'^(\S+) (.+)$').firstMatch(argument);
+        final url = card?[1] ?? '';
+        final title = card?[2]?.trim() ?? '';
+        final uri = Uri.tryParse(url);
+        if (uri == null ||
+            !const {'http', 'https'}.contains(uri.scheme) ||
+            uri.host.isEmpty ||
+            title.isEmpty ||
+            body.isNotEmpty) {
+          throw FormatException('Invalid link card: $argument');
+        }
+        return '<a class="link-card" href="${escape(url)}">'
+            '<span class="link-card-title">${escape(title)}</span>'
+            '<span class="link-card-domain">${escape(uri.host)}</span></a>';
+      },
       'component': (name, body) {
         final snippet = components[name];
         if (snippet == null || body.isNotEmpty) {
@@ -158,7 +203,7 @@ Future<BlogArticle> stageArticle(Directory source, Directory output) async {
       },
       'details': (argument, body) {
         final [id, title] = _arguments(argument, 2);
-        if (id.isNotEmpty && !slugPattern.hasMatch(id)) {
+        if (id.isNotEmpty && !_slugPattern.hasMatch(id)) {
           throw FormatException('Invalid ID: $id');
         }
         final anchor = id.isEmpty ? '' : ' id="$id"';
@@ -167,7 +212,7 @@ Future<BlogArticle> stageArticle(Directory source, Directory output) async {
       },
       'demo': (argument, body) {
         final [id, title] = _arguments(argument, 2);
-        if (!slugPattern.hasMatch(id)) {
+        if (!_slugPattern.hasMatch(id)) {
           throw FormatException('Invalid demo: $id');
         }
         final label = escape(title);
@@ -179,12 +224,15 @@ Future<BlogArticle> stageArticle(Directory source, Directory output) async {
       },
     },
   ).render(markdown.substring(frontMatter.end));
-  return BlogArticle(
-    slug: slug,
+  return BlogPost(
+    kind: kind,
+    id: id,
     title: field('title'),
     description: field('description'),
     published: published,
-    readingTime: field('readingTime'),
+    readingTime: kind == PostKind.article || yaml.containsKey('readingTime')
+        ? field('readingTime')
+        : null,
     scripts: scripts,
     body: body,
   );

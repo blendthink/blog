@@ -21,20 +21,37 @@ Future<void> main(List<String> arguments) async {
     await File('site/$authorAvatarFile').readAsBytes(),
     mimeType: 'image/png',
   );
-  final articles = <BlogArticle>[];
-  await for (final entry in Directory('articles').list(followLinks: false)) {
-    if (entry is! Directory || !File('${entry.path}/index.md').existsSync()) {
-      continue;
+  final posts = <BlogPost>[];
+  final ids = <String>{};
+  for (final kind in PostKind.values) {
+    final source = Directory(kind.directory);
+    if (!await source.exists()) continue;
+    await for (final entry in source.list(followLinks: false)) {
+      if (entry is Directory && await File('${entry.path}/index.md').exists()) {
+        final id = entry.uri.pathSegments.where((part) => part.isNotEmpty).last;
+        if (!isPostId(id)) {
+          throw FormatException(
+            'Post directory must be a 22-character Base64url UUID v7: ${entry.path}',
+          );
+        }
+        if (!ids.add(id)) {
+          throw FormatException('Duplicate post ID $id: ${entry.path}');
+        }
+        posts.add(
+          await stagePost(
+            kind,
+            id,
+            entry,
+            Directory('$destination${postHref(id)}'),
+          ),
+        );
+      }
     }
-    final slug = entry.uri.pathSegments.where((part) => part.isNotEmpty).last;
-    articles.add(
-      await stageArticle(entry, Directory('$destination/articles/$slug')),
-    );
   }
-  if (articles.isEmpty) throw StateError('No Markdown articles found.');
-  articles.sort((a, b) {
+  if (posts.isEmpty) throw StateError('No Markdown posts found.');
+  posts.sort((a, b) {
     final date = b.published.compareTo(a.published);
-    return date != 0 ? date : a.slug.compareTo(b.slug);
+    return date != 0 ? date : a.href.compareTo(b.href);
   });
 
   Jaspr.initializeApp();
@@ -46,20 +63,23 @@ Future<void> main(List<String> arguments) async {
     if (response.statusCode != 200) {
       throw StateError('Rendering failed for $route.');
     }
-    await File('$destination${route}index.html').writeAsBytes(response.body);
+    final file = File('$destination${route}index.html');
+    await file.parent.create(recursive: true);
+    await file.writeAsBytes(response.body);
   }
 
-  await writePage('/', homePage(articles));
-  for (final article in articles) {
+  final currentYear = posts.first.year;
+  await writePage('/', postListPage(posts, currentYear));
+  for (final kind in PostKind.values) {
+    await writePage(kind.href, postListPage(posts, currentYear, kind: kind));
+  }
+  for (final post in posts) {
     final image = await writeOgImage(
-      article,
-      Directory('$destination${article.href}'),
+      post,
+      Directory('$destination${post.href}'),
       font,
       avatar,
     );
-    await writePage(
-      article.href,
-      articlePage(article, articles.first.year, image),
-    );
+    await writePage(post.href, postPage(post, currentYear, image));
   }
 }

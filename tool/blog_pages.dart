@@ -36,7 +36,7 @@ Component _text(
 Component _link(String href, String text, {String? classes}) =>
     _text('a', text, classes: classes, attributes: {'href': href});
 
-Component _header([BlogArticle? article]) {
+Component _header([BlogPost? article]) {
   final wordmark = _link('/', 'blog.blendthink', classes: 'wordmark');
   return _node('header', [
     _node('div', [
@@ -44,7 +44,7 @@ Component _header([BlogArticle? article]) {
         _node('h1', [wordmark], classes: 'home-title')
       else
         wordmark,
-      if (article != null)
+      if (article != null && article.body.headings.isNotEmpty)
         _node('details', [
           _text('summary', '目次'),
           _node(
@@ -54,7 +54,7 @@ Component _header([BlogArticle? article]) {
               _toc(article.body.headings),
             ],
             classes: 'mobile-toc-panel',
-            attributes: {'aria-label': '記事の目次'},
+            attributes: {'aria-label': '${article.kind.label}の目次'},
           ),
         ], classes: 'mobile-toc'),
     ], classes: 'shell site-nav'),
@@ -86,77 +86,69 @@ Component _document({
   body: Component.fragment(body),
 );
 
-Component homePage(List<BlogArticle> articles) {
-  final years = <String, List<BlogArticle>>{};
-  for (final article in articles) {
-    years.putIfAbsent(article.year, () => []).add(article);
+Component postListPage(
+  List<BlogPost> posts,
+  String currentYear, {
+  PostKind? kind,
+}) {
+  final years = <String, List<BlogPost>>{};
+  for (final post in posts) {
+    if (kind == null || post.kind == kind) {
+      years.putIfAbsent(post.year, () => []).add(post);
+    }
   }
+  final title = kind == null ? '投稿一覧' : '${kind.label}一覧';
   return _document(
-    title: 'blog.blendthink',
-    description: 'おかやまん（blendthink）のブログ。$_bio',
+    title: kind == null ? 'blog.blendthink' : '$title | blog.blendthink',
+    description: kind == null
+        ? 'おかやまん（blendthink）の記事・つぶやき・日記。'
+        : 'おかやまん（blendthink）の$title。',
     body: [
       _header(),
       _node('main', [
+        if (kind == null) _authorProfile(),
         _node(
           'section',
           [
-            _text('h2', '執筆者', attributes: {'id': 'author-profile-title'}),
-            _node('div', [
-              _node(
-                'img',
-                [],
-                classes: 'author-avatar',
-                attributes: {
-                  'src': '/$authorAvatarFile',
-                  'width': '192',
-                  'height': '192',
-                  'alt': '',
-                },
-              ),
-              _node('h3', [
-                const Component.text('おかやまん '),
-                _text('span', '@blendthink'),
-              ], classes: 'author-name'),
-            ], classes: 'author-identity'),
-            _text('p', _bio, classes: 'author-bio', attributes: {'lang': 'en'}),
+            _text('h2', title, attributes: {'id': 'post-list-title'}),
             _node(
               'nav',
               [
-                _profileLink(
-                  'https://github.com/blendthink',
-                  'GitHub',
-                  'github.svg',
-                  22,
-                ),
-                _profileLink('https://x.com/blendthink', 'X', 'x.svg', 19),
+                for (final filter in <PostKind?>[null, ...PostKind.values])
+                  _text(
+                    'a',
+                    filter?.label ?? 'すべて',
+                    classes: 'action-link',
+                    attributes: {
+                      'href': filter?.href ?? '/',
+                      if (filter == kind) 'aria-current': 'page',
+                    },
+                  ),
               ],
-              classes: 'profile-links',
-              attributes: {'aria-label': 'おかやまんのプロフィール'},
+              classes: 'post-filters',
+              attributes: {'aria-label': '投稿の種類'},
             ),
-          ],
-          classes: 'author-profile',
-          attributes: {'aria-labelledby': 'author-profile-title'},
-        ),
-        _node(
-          'section',
-          [
-            _text('h2', '記事一覧', attributes: {'id': 'article-list-title'}),
+            if (years.isEmpty)
+              _text('p', 'まだ投稿はありません。', classes: 'post-list-empty'),
             for (final MapEntry(key: year, value: entries) in years.entries)
               _node(
                 'section',
                 [
                   _text('h3', '$year年', attributes: {'id': 'year-$year'}),
                   _node('ol', [
-                    for (final article in entries)
+                    for (final post in entries)
                       _node('li', [
                         _node('article', [
-                          _text(
-                            'time',
-                            article.monthDay,
-                            attributes: {'datetime': article.published},
-                          ),
-                          _node('h4', [_link(article.href, article.title)]),
-                          _text('p', article.description),
+                          _node('p', [
+                            _text(
+                              'time',
+                              post.monthDay,
+                              attributes: {'datetime': post.published},
+                            ),
+                            if (kind == null) _text('span', post.kind.label),
+                          ], classes: 'post-card-meta'),
+                          _node('h4', [_link(post.href, post.title)]),
+                          _text('p', post.description),
                         ], classes: 'article-card'),
                       ]),
                   ], classes: 'article-timeline'),
@@ -166,16 +158,54 @@ Component homePage(List<BlogArticle> articles) {
               ),
           ],
           classes: 'article-list',
-          attributes: {
-            'id': 'articles',
-            'aria-labelledby': 'article-list-title',
-          },
+          attributes: {'id': 'articles', 'aria-labelledby': 'post-list-title'},
         ),
-      ], classes: 'shell home'),
-      _footer(articles.first.year),
+      ], classes: kind == null ? 'shell home' : 'shell home post-archive'),
+      _footer(currentYear),
     ],
   );
 }
+
+Component _authorProfile() => _node(
+  'section',
+  [
+    _text('h2', '執筆者', attributes: {'id': 'author-profile-title'}),
+    _node('div', [
+      _node(
+        'img',
+        [],
+        classes: 'author-avatar',
+        attributes: {
+          'src': '/$authorAvatarFile',
+          'width': '192',
+          'height': '192',
+          'alt': '',
+        },
+      ),
+      _node('h3', [
+        const Component.text('おかやまん '),
+        _text('span', '@blendthink'),
+      ], classes: 'author-name'),
+    ], classes: 'author-identity'),
+    _text('p', _bio, classes: 'author-bio', attributes: {'lang': 'en'}),
+    _node(
+      'nav',
+      [
+        _profileLink(
+          'https://github.com/blendthink',
+          'GitHub',
+          'github.svg',
+          22,
+        ),
+        _profileLink('https://x.com/blendthink', 'X', 'x.svg', 19),
+      ],
+      classes: 'profile-links',
+      attributes: {'aria-label': 'おかやまんのプロフィール'},
+    ),
+  ],
+  classes: 'author-profile',
+  attributes: {'aria-labelledby': 'author-profile-title'},
+);
 
 Component _profileLink(String url, String label, String icon, int size) =>
     _node(
@@ -205,16 +235,13 @@ Component _toc(List<Heading> headings) => _node(
   attributes: {'data-toc-links': ''},
 );
 
-Component articlePage(
-  BlogArticle article,
-  String currentYear,
-  String imagePath,
-) {
-  final canonical = '$_origin${article.href}';
+Component postPage(BlogPost post, String currentYear, String imagePath) {
+  final canonical = '$_origin${post.href}';
+  final hasToc = post.body.headings.isNotEmpty;
   final image = '$_origin$imagePath';
   return _document(
-    title: '${article.title} | blendthink',
-    description: article.description,
+    title: '${post.title} | blendthink',
+    description: post.description,
     head: [
       _node(
         'meta',
@@ -223,15 +250,15 @@ Component articlePage(
       ),
       for (final entry in {
         'og:type': 'article',
-        'og:title': article.title,
-        'og:description': article.description,
+        'og:title': post.title,
+        'og:description': post.description,
         'og:url': canonical,
         'og:image': image,
         'og:image:type': 'image/png',
         'og:image:width': '$ogImageWidth',
         'og:image:height': '$ogImageHeight',
-        'og:image:alt': article.title,
-        'article:published_time': article.published,
+        'og:image:alt': post.title,
+        'article:published_time': post.published,
       }.entries)
         _node(
           'meta',
@@ -240,10 +267,10 @@ Component articlePage(
         ),
       for (final entry in {
         'twitter:card': 'summary_large_image',
-        'twitter:title': article.title,
-        'twitter:description': article.description,
+        'twitter:title': post.title,
+        'twitter:description': post.description,
         'twitter:image': image,
-        'twitter:image:alt': article.title,
+        'twitter:image:alt': post.title,
       }.entries)
         _node(
           'meta',
@@ -251,42 +278,47 @@ Component articlePage(
           attributes: {'name': entry.key, 'content': entry.value},
         ),
       _node('link', [], attributes: {'rel': 'canonical', 'href': canonical}),
-      for (final script in [...article.scripts, '/article-navigation.js'])
+      for (final script in [...post.scripts, '/article-navigation.js'])
         _node('script', [], attributes: {'type': 'module', 'src': script}),
     ],
     body: [
-      const Document.body(
-        attributes: {'id': 'page-top', 'class': 'article-page'},
+      Document.body(
+        attributes: {
+          'id': 'page-top',
+          'class': hasToc ? 'article-page' : 'article-page post-without-toc',
+        },
       ),
-      _header(article),
+      _header(post),
       _node(
         'main',
         [
           _node('article', [
             _node('header', [
-              _text('h1', article.title),
+              _text('h1', post.title),
               _node('p', [
                 _node('span', [
                   const Component.text('公開日 '),
                   _text(
                     'time',
-                    '${article.year}年${article.monthDay}',
-                    attributes: {'datetime': article.published},
+                    '${post.year}年${post.monthDay}',
+                    attributes: {'datetime': post.published},
                   ),
                 ]),
-                _text('span', '読了目安 ${article.readingTime}'),
+                if (post.readingTime case final readingTime?)
+                  _text('span', '読了目安 $readingTime'),
               ], classes: 'article-meta'),
             ], classes: 'shell hero'),
             _node('div', [
-              _node(
-                'nav',
-                [_text('p', '目次'), _toc(article.body.headings)],
-                classes: 'contents',
-                attributes: {'aria-label': '記事の目次'},
-              ),
+              if (hasToc)
+                _node(
+                  'nav',
+                  [_text('p', '目次'), _toc(post.body.headings)],
+                  classes: 'contents',
+                  attributes: {'aria-label': '${post.kind.label}の目次'},
+                ),
               _node('div', [
-                RawText(article.body.html),
-                _share(canonical),
+                RawText(post.body.html),
+                _share(canonical, post.kind),
               ], classes: 'article-body'),
             ], classes: 'shell article-grid'),
           ]),
@@ -298,11 +330,11 @@ Component articlePage(
   );
 }
 
-Component _share(String canonical) => _node(
+Component _share(String canonical, PostKind kind) => _node(
   'section',
   [
     _node('div', [
-      _text('h2', 'この記事をシェア', attributes: {'id': 'share-title'}),
+      _text('h2', 'この${kind.label}をシェア', attributes: {'id': 'share-title'}),
       _node('div', [
         _text(
           'a',
@@ -332,7 +364,7 @@ Component _share(String canonical) => _node(
       _node(
         'label',
         [
-          const Component.text('記事の URL'),
+          Component.text('${kind.label}の URL'),
           _node(
             'input',
             [],
@@ -347,10 +379,10 @@ Component _share(String canonical) => _node(
       'a',
       [
         _text('span', '←', attributes: {'aria-hidden': 'true'}),
-        const Component.text(' 記事一覧へ'),
+        Component.text(' ${kind.label}一覧へ'),
       ],
       classes: 'action-link article-back',
-      attributes: {'href': '/#articles'},
+      attributes: {'href': kind.href},
     ),
   ],
   classes: 'article-end',

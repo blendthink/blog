@@ -1,5 +1,5 @@
 # blog
-Interactive technical blog powered by Flutter and Dart.
+おかやまん（blendthink）の記事・つぶやき・日記を掲載するブログです。
 
 [要件定義・技術検証計画](docs/requirements.md)
 
@@ -9,7 +9,7 @@ Interactive technical blog powered by Flutter and Dart.
 
 ## 最初の記事のプレビュー
 
-Jaspr でトップと記事の HTML を生成し、D2 の図を SVG に変換します。Flutter Web のデモも同じ公開ディレクトリにまとめます。[記事を開く](http://127.0.0.1:8000/articles/flutter-infinite-canvas-performance/)。
+Jaspr でトップと記事の HTML を生成し、D2 の図を SVG に変換します。Flutter Web のデモも同じ公開ディレクトリにまとめます。[記事を開く](http://127.0.0.1:8000/posts/AaKJtnnQc6yMZ_5rJrh5NQ/)。
 
 ```sh
 MISE_LOCKED_SCOPES=project mise install --locked d2 resvg
@@ -26,11 +26,21 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory "$site_dir"
 
 Cloudflare Workers Builds では、本番ブランチを `main`、Build command を `bash scripts/cloudflare-build.sh build`、Deploy command を `bash scripts/cloudflare-build.sh deploy` に設定します。依存関係はスクリプト内で解決するので、ビルド変数 `SKIP_DEPENDENCY_INSTALL` を `true` に設定します。[Cloudflare のビルド設定](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)。
 
-## 記事を書く
+## 投稿を書く
 
-`articles/<slug>/index.md` の先頭に `title`、`description`、`published`（YYYY-MM-DD）、`readingTime` を書きます。必要な記事だけ `scripts` に同じディレクトリの JS ファイル名を指定します。記事一覧・記事ヘッダー・共有用メタデータはこの情報から生成します。
+| 種類 | Markdown の配置先 | 一覧の URL |
+| --- | --- | --- |
+| 記事 | `articles/<id>/index.md` | `/articles/` |
+| つぶやき | `notes/<id>/index.md` | `/notes/` |
+| 日記 | `diary/<id>/index.md` | `/diary/` |
+
+投稿 ID には UUID v7 の16バイトを Base64url でエンコードし、末尾の `==` を除いた22文字を使います。投稿ディレクトリの名前にこの ID を指定し、すべての種類を通じて一意にします。各 Markdown の先頭に `title`、`description`、`published`（YYYY-MM-DD）を書きます。記事では `readingTime` も必須です。必要な投稿だけ `scripts` に同じディレクトリの JS ファイル名を指定します。
+
+トップにはすべての投稿が公開日の新しい順に並びます。各投稿の URL は `/posts/<id>/` です。投稿の種類を変更するときも同じ ID を使います。
 
 本文は `## はじめに {#introduction}` のように共通の目次に載せる見出しに ID を付けます。段落、見出し、強調、リンク、画像、リスト、引用、表、言語付きコードフェンスは pub workspace 内の `packages/blog_markdown` で変換します。表は行の両端をパイプで囲み、列の区切り行には `---` を使います。
+
+リンクカードは `:::link-card URL タイトル` と書き、次の行を `:::` で閉じます。カードにはタイトルとリンク先のドメインが表示されます。
 
 図は記事ディレクトリの `diagrams/<name>.d2` に作成し、次のように参照します。
 

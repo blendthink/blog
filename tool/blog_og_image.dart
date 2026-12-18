@@ -9,7 +9,7 @@ const ogImageWidth = 1200;
 const ogImageHeight = 630;
 
 Future<String> writeOgImage(
-  BlogArticle article,
+  BlogPost article,
   Directory articleDirectory,
   File font,
   Uri avatar,
@@ -28,7 +28,7 @@ Future<String> writeOgImage(
     ]);
     if (result.exitCode != 0) {
       throw StateError(
-        'OGP rendering failed for ${article.slug}: ${result.stderr}',
+        'OGP rendering failed for ${article.id}: ${result.stderr}',
       );
     }
     final bytes = await png.readAsBytes();
@@ -43,7 +43,7 @@ Future<String> writeOgImage(
 
 final _escape = const HtmlEscape(HtmlEscapeMode.element).convert;
 
-String _template(BlogArticle article, Uri avatar) {
+String _template(BlogPost article, Uri avatar) {
   var fontSize = 64;
   var title = _wrapTitle(article.title, fontSize);
   const subtitleSeparator = ' ― ';
