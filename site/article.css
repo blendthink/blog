@@ -200,7 +200,14 @@ code { font-size: .86em; overflow-wrap: anywhere; }
 .link-card:hover { background: var(--accent-soft); }
 .link-card-title { font-weight: 700; }
 .link-card:is(:hover, :focus-visible) .link-card-title { text-decoration: underline; }
-.link-card-domain { color: var(--muted); font-size: .84rem; }
+.link-card-domain {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: .84rem;
+}
+.link-card-domain img { flex: none; object-fit: contain; }
 .article-photo {
   margin-block: 18px;
 }

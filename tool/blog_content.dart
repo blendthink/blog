@@ -169,9 +169,17 @@ Future<BlogPost> stagePost(
             body.isNotEmpty) {
           throw FormatException('Invalid link card: $argument');
         }
+        final favicon = Uri(
+          scheme: 'https',
+          host: 'icons.duckduckgo.com',
+          pathSegments: ['ip3', '${uri.host}.ico'],
+        );
         return '<a class="link-card" href="${escape(url)}">'
             '<span class="link-card-title">${escape(title)}</span>'
-            '<span class="link-card-domain">${escape(uri.host)}</span></a>';
+            '<span class="link-card-domain">'
+            '<img src="${escape(favicon.toString())}" alt="" width="16" height="16"'
+            ' loading="lazy" decoding="async" referrerpolicy="no-referrer">'
+            '${escape(uri.host)}</span></a>';
       },
       'component': (name, body) {
         final snippet = components[name];
